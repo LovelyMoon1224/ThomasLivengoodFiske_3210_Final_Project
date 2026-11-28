@@ -36,8 +36,27 @@
         const playerTwoBox = new THREE.Mesh(geometry, material2);
         scene.add(playerOneBox);
         scene.add(playerTwoBox);
+        playerOneBox.position.y = 5;
+        playerOneBox.position.z = -50;
+        playerTwoBox.position.y = 5;
+        playerTwoBox.position.z = 50;
+        
 
-        const ws = new WebSocket('ws://localhost:8080');
+        const loader = new THREE.TextureLoader();
+        const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
+
+        sand.wrapS = sand.wrapT = THREE.RepeatWrapping;
+        sand.repeat.set(5000/100, 5000/100);
+        sand.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+        const terrainGeometry = new THREE.Mesh(
+            new THREE.PlaneGeometry(5000,5000),
+            new THREE.MeshBasicMaterial({map:sand})
+        );
+        terrainGeometry.rotation.x = -Math.PI/2;
+        scene.add(terrainGeometry);
+
+        const ws = new WebSocket('ws://172.20.10.4:8080'); //Needs to be ipv4 for host computer
         let myId = null;
 
         let localBox = playerOneBox;
@@ -67,8 +86,8 @@
             0.1,
             1000
         );
-        camera.position.set(0, 0, 500); // Position the camera along the +Z axis
-        camera.lookAt(new THREE.Vector3(1, 0, 0));
+        camera.position.set(250, 10, 250); // Position the camera along the +Z axis
+        camera.lookAt(new THREE.Vector3(0, 0, 0));
         scene.add(camera);
 
         let aPressed = false;
@@ -94,10 +113,20 @@
 
         function boxMovement(a, d) {
             if (a) {
-                localBox.position.x -= 2;
+                if (localBox.position.x > -50) {
+                    localBox.position.x -= 0.5;
+                }
+                else {
+                    lcoalBox.position.x = -50;
+                }
             }
             if (d) {
-                localBox.position.x += 2;
+                if (localBox.position.x < 50) {
+                    localBox.position.x += 0.5;
+                }
+                else {
+                    localBox.position.x = 50;
+                }
             }
         }
 
