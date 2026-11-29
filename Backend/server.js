@@ -34,8 +34,7 @@ wss.on('connection', (ws) => {
   ws.on('message', (data) => {
     const parsed = JSON.parse(data.toString());
     if (parsed.type === 'pos') {
-      console.log(id, players.get(id));
-      
+      players.get(id).x = parsed.x;
     }
     const out = JSON.stringify({ type: 'msg', id: id, data: data.toString() });
 
@@ -52,3 +51,7 @@ wss.on('connection', (ws) => {
     console.log(`Player ${id} disconnected`);
   })
 });
+/*
+cd C:\Users\bacon\OneDrive\Documents\GitHub\ThomasLivengoodFiske_3210_Final_Project
+npx.cmd http-server -p 8000 -c-1
+*/ 
