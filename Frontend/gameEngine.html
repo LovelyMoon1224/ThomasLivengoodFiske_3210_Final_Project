@@ -56,7 +56,7 @@
         terrainGeometry.rotation.x = -Math.PI/2;
         scene.add(terrainGeometry);
 
-        const ws = new WebSocket('ws://172.20.10.4:8080'); //Needs to be ipv4 for host computer
+        const ws = new WebSocket('ws://192.168.1.71:8080'); //Needs to be ipv4 for host computer
         let myId = null;
 
         let localBox = playerOneBox;
@@ -75,8 +75,14 @@
                 }
             }
             if (msg.type === 'msg') {
-                const pos = JSON.parse(msg.data);
-                remoteBox.position.x = pos.x;
+                const data = JSON.parse(msg.data);
+                
+                if (data.type === 'pos') {
+                    remoteBox.position.x = data.x;
+                }
+                if (data.type === 'fire') {
+                    spawnRay(data.x, remoteBox.position.z);
+                }
             }
         };
 
@@ -111,22 +117,55 @@
             }
         });
 
+        let fireRequested = false;
+        document.addEventListener("mousedown", function(event) {
+            if (event.button === 0) {
+                fireRequested = true;
+            }
+        });
+
         function boxMovement(a, d) {
             if (a) {
-                if (localBox.position.x > -50) {
+                if (localBox.position.x > -250) {
                     localBox.position.x -= 0.5;
                 }
                 else {
-                    lcoalBox.position.x = -50;
+                    localBox.position.x = -250;
                 }
             }
             if (d) {
-                if (localBox.position.x < 50) {
+                if (localBox.position.x < 250) {
                     localBox.position.x += 0.5;
                 }
                 else {
-                    localBox.position.x = 50;
+                    localBox.position.x = 250;
                 }
+            }
+        }
+
+        function spawnRay(originX, originZ) {
+            const direction = originZ < 0 ? 1:-1;
+            const length = 175;
+
+            const ray = new THREE.Mesh(
+                new THREE.BoxGeometry(0.5,0.5,length),
+                new THREE.MeshBasicMaterial({color :0xff0000})
+            );
+            ray.position.set(originX, 5, originZ + direction * (length/2));
+            scene.add(ray);
+
+            setTimeout(() => {
+                scene.remove(ray);
+                ray.geometry.dispose();
+                ray.material.dispose();
+            }, 2000); //Number of MS the ray lasts 1s = 1000ms
+        }
+
+        function fire() {
+            spawnRay(localBox.position.x, localBox.position.z);
+
+            if (ws.readyState === WebSocket.OPEN){
+                ws.send(JSON.stringify({ type: 'fire', x: localBox.position.x}));
             }
         }
 
@@ -135,7 +174,12 @@
             boxMovement(aPressed, dPressed);
 
             if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
-                ws.send(JSON.stringify({ x: localBox.position.x }));
+                ws.send(JSON.stringify({ type: 'pos', x: localBox.position.x }));
+            }
+
+            if (fireRequested) {
+                fire();
+                fireRequested = false;
             }
 
             renderer.render(scene, camera);
