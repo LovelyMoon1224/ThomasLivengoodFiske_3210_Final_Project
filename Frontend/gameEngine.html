@@ -58,9 +58,9 @@
             scene.add(playerOneBox);
             scene.add(playerTwoBox);
             playerOneBox.position.y = 5;
-            playerOneBox.position.z = -50;
+            playerOneBox.position.z = -250;
             playerTwoBox.position.y = 5;
-            playerTwoBox.position.z = 50;
+            playerTwoBox.position.z = 250;
 
             const loader = new THREE.TextureLoader();
             const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
@@ -105,7 +105,7 @@
                         remoteBox.position.x = data.x;
                     }
                     if (data.type === 'fire') {
-                        spawnRay(data.x, remoteBox.position.z);
+                        spawnRay(new THREE.Vector3().copy(data.p1),new THREE.Vector3().copy(data.p2));
                     }
                 }
             };
@@ -193,17 +193,16 @@
                 localBox.position.x = Math.max(-250, Math.min(250, localBox.position.x));
             }
 
-            function spawnRay(originX, originZ) {
-                const direction = originZ < 0 ? 1 : -1;
-                const length = 175;
-
+            function spawnRay(point1, point2) {
+                const length = point1.distanceTo(point2);
                 const ray = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.5, 0.5, length),
-                    new THREE.MeshBasicMaterial({ color: 0xff0000 })
+                    new THREE.BoxGeometry(0.5,0.5,length),
+                    new THREE.MeshBasicMaterial({ color: 0xff0000})
                 );
-                ray.position.set(originX, 5, originZ + direction * (length / 2));
+                ray.position.copy(point1).lerp(point2, 0.5);
+                ray.lookAt(point2);
                 scene.add(ray);
-
+                
                 setTimeout(() => {
                     scene.remove(ray);
                     ray.geometry.dispose();
@@ -212,10 +211,14 @@
             }
 
             function fire() {
-                spawnRay(localBox.position.x, localBox.position.z);
+                const point1 = new THREE.Vector3(localBox.position.x, 5, localBox.position.z);
+                const aimDir = new THREE.Vector3();
+                playerCamera.getWorldDirection(aimDir);
+                const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
+                spawnRay(point1, point2);
 
                 if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: 'fire', x: localBox.position.x }));
+                    ws.send(JSON.stringify({ type: 'fire', p1:point1, p2:point2 }));
                 }
             }
 
