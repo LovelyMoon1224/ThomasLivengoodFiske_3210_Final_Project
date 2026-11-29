@@ -1,118 +1,262 @@
   <html>
-  <head>
-    <title>Howdy Lil Lady</title>
-  </head>
-  <body>
-    <!-- Three.js Dependencies -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script type="importmap">
-      {
-        "imports": {
-          "simplex-noise": "https://cdn.jsdelivr.net/npm/simplex-noise@4.0.1/+esm"
-        }
-      }
-    </script>
+<html>
+    <head>
+        <title>Howdy Lil Lady</title>
 
-    <script type="module">
-        const scene = new THREE.Scene();
+        <style>
+            body {
+                margin: 0;
+                overflow: hidden;
+            }
 
-      // Initialize renderer
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setClearColor(0x111111, 1.0); // Dark grey background
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(window.devicePixelRatio);
-        document.body.appendChild(renderer.domElement);
-
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-        const testLight = new THREE.AmbientLight(0xffffff, 1.0);
-        scene.add(testLight);
-
-        const geometry = new THREE.BoxGeometry(10,10,10);
-        const material1 = new THREE.MeshBasicMaterial({ color: 0x00ff00});
-        const material2 = new THREE.MeshBasicMaterial({ color: 0xffff00});
-        const playerOneBox = new THREE.Mesh(geometry, material1);
-        const playerTwoBox = new THREE.Mesh(geometry, material2);
-        scene.add(playerOneBox);
-        scene.add(playerTwoBox);
-
-        const ws = new WebSocket('ws://10.2.130.183:5551'); //Change to host machines ipv4
-        let myId = null;
-
-        let localBox = playerOneBox;
-        let remoteBox = playerTwoBox;
-
-        ws.onmessage = (event) => {
-            const msg = JSON.parse(event.data);
-
-            if (msg.type === 'init') {
-                myId = msg.id;
-                console.log('I am player', myId);
-
-                if (myId === 1) {
-                    localBox = playerTwoBox;
-                    remoteBox = playerOneBox;
+            #crosshair {
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                width: 6px;
+                height: 6px;
+                background: red;
+                border-radius: 50%;
+                transform: translate(-50%, -50%);
+                pointer-events: none;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="crosshair"></div>
+        <!-- Three.js Dependencies -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+        <script type="importmap">
+            {
+                "imports": {
+                    "simplex-noise": "https://cdn.jsdelivr.net/npm/simplex-noise@4.0.1/+esm"
                 }
             }
-            if (msg.type === 'msg') {
-                const pos = JSON.parse(msg.data);
-                remoteBox.position.x = pos.x;
+        </script>
+
+        <script type="module">
+            const scene = new THREE.Scene();
+
+            // Initialize renderer
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setClearColor(0x111111, 1.0); // Dark grey background
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            const testLight = new THREE.AmbientLight(0xffffff, 1.0);
+            scene.add(testLight);
+
+            const geometry = new THREE.BoxGeometry(10, 10, 10);
+            const material1 = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+            const material2 = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+            const playerOneBox = new THREE.Mesh(geometry, material1);
+            const playerTwoBox = new THREE.Mesh(geometry, material2);
+            scene.add(playerOneBox);
+            scene.add(playerTwoBox);
+            playerOneBox.position.y = 5;
+            playerOneBox.position.z = -250;
+            playerTwoBox.position.y = 5;
+            playerTwoBox.position.z = 250;
+
+            const loader = new THREE.TextureLoader();
+            const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
+
+            sand.wrapS = sand.wrapT = THREE.RepeatWrapping;
+            sand.repeat.set(5000 / 100, 5000 / 100);
+            sand.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+            const terrainGeometry = new THREE.Mesh(
+                new THREE.PlaneGeometry(5000, 5000),
+                new THREE.MeshBasicMaterial({ map: sand })
+            );
+            terrainGeometry.rotation.x = -Math.PI / 2;
+            scene.add(terrainGeometry);
+
+            const ws = new WebSocket('ws://192.168.1.71:8080'); // Needs to be ipv4 for host computer
+            let myId = null;
+
+            let localBox = playerOneBox;
+            let remoteBox = playerTwoBox;
+
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+
+                if (msg.type === 'init') {
+                    myId = msg.id;
+                    console.log('I am player', myId);
+                    if (myId === 0) {
+                        horizontalRotation = Math.PI;
+                        baseYaw = Math.PI;
+                    }
+
+                    if (myId === 1) {
+                        localBox = playerTwoBox;
+                        remoteBox = playerOneBox;
+                    }
+                }
+                if (msg.type === 'msg') {
+                    const data = JSON.parse(msg.data);
+
+                    if (data.type === 'pos') {
+                        remoteBox.position.x = data.x;
+                    }
+                    if (data.type === 'fire') {
+                        spawnRay(new THREE.Vector3().copy(data.p1),new THREE.Vector3().copy(data.p2));
+                    }
+                }
+            };
+
+            const testCamera = new THREE.PerspectiveCamera(
+                35,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            testCamera.position.set(250, 10, 250);
+            testCamera.lookAt(new THREE.Vector3(0, 0, 0));
+            scene.add(testCamera);
+
+            const playerCamera = new THREE.PerspectiveCamera(
+                35,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            playerCamera.position.set(localBox.position.x, localBox.position.y + 10, localBox.position.z);
+            scene.add(playerCamera);
+
+            let aPressed = false;
+            let dPressed = false;
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'a') {
+                    aPressed = true;
+                }
+                if (event.key === 'd') {
+                    dPressed = true;
+                }
+            });
+
+            document.addEventListener('keyup', function (event) {
+                if (event.key === 'a') {
+                    aPressed = false;
+                }
+                if (event.key === 'd') {
+                    dPressed = false;
+                }
+            });
+
+            let fireRequested = false;
+            document.addEventListener('mousedown', function (event) {
+                if (event.button === 0) {
+                    fireRequested = true;
+                }
+            });
+
+            document.body.addEventListener('click', function () {
+                if (document.pointerLockElement !== document.body) {
+                    document.body.requestPointerLock();
+                }
+            });
+
+            let mouseSensitivity = 0.005;
+            let horizontalRotation = 0; // Rotation left and right
+            let VerticalRotation = 0; // Rotation up and down
+            const maxPitch = Math.PI / 2 - 0.01;
+            let yawRangeDegrees = 90;
+            let yawLimit = (yawRangeDegrees / 2) * Math.PI / 180;
+            let baseYaw = 0;
+            playerCamera.rotation.order = 'YXZ';
+            document.addEventListener('mousemove', function (event) { // Rotates the camera based on mouse movement while pointer lock is active
+                if (document.pointerLockElement === document.body) {
+                    horizontalRotation = Math.max(
+                        baseYaw - yawLimit,
+                        Math.min(baseYaw + yawLimit, horizontalRotation - event.movementX * mouseSensitivity)
+                    );
+                    VerticalRotation -= event.movementY * mouseSensitivity;
+                    VerticalRotation = Math.max(-maxPitch, Math.min(maxPitch, VerticalRotation));
+                }
+            });
+
+            function boxMovement(a, d) {
+                const rightX = Math.sign(Math.cos(horizontalRotation));
+                if (a) {
+                    localBox.position.x -= 0.5 * rightX;
+                }
+                if (d) {
+                    localBox.position.x += 0.5 * rightX;
+                }
+                localBox.position.x = Math.max(-250, Math.min(250, localBox.position.x));
             }
-        };
 
-        const camera = new THREE.PerspectiveCamera(
-            35,
-            window.innerWidth / window.innerHeight,
-            0.1,
-            1000
-        );
-        camera.position.set(0, 0, 500); // Position the camera along the +Z axis
-        camera.lookAt(new THREE.Vector3(1, 0, 0));
-        scene.add(camera);
-
-        let aPressed = false;
-        let dPressed = false;
-
-        document.addEventListener("keydown", function(event) {
-            if (event.key === "a") {
-                aPressed = true;
-            }   
-            if (event.key === "d") {
-                dPressed = true;
-            }
-        });
-
-        document.addEventListener("keyup", function(event) {
-            if (event.key === "a") {
-                aPressed = false;
-            }
-            if (event.key === "d") {
-                dPressed = false;
-            }
-        });
-
-        function boxMovement(a, d) {
-            if (a) {
-                localBox.position.x -= 2;
-            }
-            if (d) {
-                localBox.position.x += 2;
-            }
-        }
-
-        function animate() {
-            requestAnimationFrame(animate);
-            boxMovement(aPressed, dPressed);
-
-            if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
-                ws.send(JSON.stringify({ x: localBox.position.x }));
+            function spawnRay(point1, point2) {
+                const length = point1.distanceTo(point2);
+                const ray = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.5,0.5,length),
+                    new THREE.MeshBasicMaterial({ color: 0xff0000})
+                );
+                ray.position.copy(point1).lerp(point2, 0.5);
+                ray.lookAt(point2);
+                scene.add(ray);
+                
+                setTimeout(() => {
+                    scene.remove(ray);
+                    ray.geometry.dispose();
+                    ray.material.dispose();
+                }, 2000); // Number of ms the ray lasts; 1s = 1000ms
             }
 
-            renderer.render(scene, camera);
-      }
+            function fire() {
+                const point1 = new THREE.Vector3(localBox.position.x, 5, localBox.position.z);
+                const aimDir = new THREE.Vector3();
+                playerCamera.getWorldDirection(aimDir);
+                const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
+                spawnRay(point1, point2);
 
-      animate();
-    </script>
-  </body>
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'fire', p1:point1, p2:point2 }));
+                }
+            }
+
+            let facing;
+            function animate() {
+                requestAnimationFrame(animate);
+                boxMovement(aPressed, dPressed);
+
+                if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
+                    ws.send(JSON.stringify({ type: 'pos', x: localBox.position.x }));
+                }
+
+                if (fireRequested) {
+                    fire();
+                    fireRequested = false;
+                }
+
+                facing = localBox.position.z < 0 ? 1 : -1;
+                playerCamera.position.set(
+                    localBox.position.x,
+                    localBox.position.y + 10,
+                    localBox.position.z - (facing * 20)
+                );
+
+                const dirX = -Math.sin(horizontalRotation) * Math.cos(VerticalRotation);
+                const dirY = Math.sin(VerticalRotation);
+                const dirZ = -Math.cos(horizontalRotation) * Math.cos(VerticalRotation);
+
+                playerCamera.lookAt(
+                    playerCamera.position.x + dirX * 100,
+                    playerCamera.position.y + dirY * 100,
+                    playerCamera.position.z + dirZ * 100
+                );
+
+                renderer.render(scene, playerCamera);
+            }
+
+            animate();
+        </script>
+    </body>
 </html>
