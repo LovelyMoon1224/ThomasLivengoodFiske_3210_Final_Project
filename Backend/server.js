@@ -54,4 +54,5 @@ wss.on('connection', (ws) => {
 /*
 cd C:\Users\bacon\OneDrive\Documents\GitHub\ThomasLivengoodFiske_3210_Final_Project
 npx.cmd http-server -p 8000 -c-1
+Diana's personal cmd to run the server in the backend.
 */ 
