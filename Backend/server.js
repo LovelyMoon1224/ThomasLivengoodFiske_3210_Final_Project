@@ -50,7 +50,7 @@ wss.on('connection', (ws) => {
       const p1 = new THREE.Vector3().copy(parsed.p1);
       const p2 = new THREE.Vector3().copy(parsed.p2);
       const raycaster = new THREE.Raycaster(p1, new THREE.Vector3().subVectors(p2, p1).normalize());
-      const hits = raycaster.intersectObjects(shootableObjects);
+      const hits = raycaster.intersectObjects(shootableObjects); //To add a shootable object place it into this list.
       console.log(hits);
     }
 
