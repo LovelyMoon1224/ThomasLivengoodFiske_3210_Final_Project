@@ -62,6 +62,7 @@
             playerTwoBox.position.y = 5;
             playerTwoBox.position.z = 250;
 
+
             const loader = new THREE.TextureLoader();
             const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
 
@@ -76,7 +77,7 @@
             terrainGeometry.rotation.x = -Math.PI / 2;
             scene.add(terrainGeometry);
 
-            const ws = new WebSocket('ws://192.168.1.71:8080'); // Needs to be ipv4 for host computer
+            const ws = new WebSocket('ws://10.1.219.219:8080'); // Needs to be ipv4 for host computer
             let myId = null;
 
             let localBox = playerOneBox;
@@ -224,8 +225,10 @@
 
             let facing;
             function animate() {
+                            
                 requestAnimationFrame(animate);
                 boxMovement(aPressed, dPressed);
+                const box = new THREE.Box3().setFromObject(playerTwoBox);
 
                 if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
                     ws.send(JSON.stringify({ type: 'pos', x: localBox.position.x }));
