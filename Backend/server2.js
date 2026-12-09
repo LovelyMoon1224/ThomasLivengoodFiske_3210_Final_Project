@@ -1,0 +1,47 @@
+const { WebSocketServer } = require('ws');
+const THREE = require('three');
+let nextId = 0; //counts # of players online
+const clients = new Map(); // id -> ws
+const players = new Map(); //stores player positions
+const wss = new WebSocketServer({ port: 8080, host: '0.0.0.0' });
+console.log('Server listening on port 8080');
+
+
+class Player {
+  constructor(id, gltf) {
+    
+  }
+}
+
+
+wss.on('connection', (ws) => {
+  const id = (nextId++);
+  clients.set(id,ws);
+  console.log(`Player ${id} connected`);
+
+  ws.send(JSON.stringify({type: 'init', id: id}));
+
+  ws.on('message', (data) => {
+    const parsed = JSON.parse(data.toString());
+    if (parsed.type === 'start' && id === 0) {
+      for (const [, clientWs] of clients) {
+        if (clientWs.readyState === 1) {
+          clientWs.send(JSON.stringify({ type: 'gameStart', numPlayers: clients.size }));
+
+        }
+      }
+    }
+    
+  });
+
+  ws.on('close', () => {
+    clients.delete(id);
+    players.delete(id);
+    console.log(`Player ${id} disconnected`);
+  })
+});
+/*
+cd C:\Users\bacon\OneDrive\Documents\GitHub\ThomasLivengoodFiske_3210_Final_Project
+npx.cmd http-server -p 8000 -c-1
+Diana's personal cmd to run the server in the backend.
+*/ 

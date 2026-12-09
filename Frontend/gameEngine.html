@@ -1,4 +1,3 @@
-  <html>
 <html>
     <head>
         <title>Howdy Lil Lady</title>
@@ -67,12 +66,28 @@
             scene.add(player1Model.scene);
             player1Model.scene.scale.set(1, 1, 1);
             player1Model.scene.position.set(0, 5, -250);
-
+            player1Model.scene.rotation.y = Math.PI;
+            console.log(player1Model.animations);
+            const p1Mixer = new THREE.AnimationMixer(player1Model.scene);
+            const p1Left = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'MoveLeft'));
+            const p1Right = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'MoveRight'));
+            const p1Shoot = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'FullBodyFire'));
+            p1Shoot.setLoop(THREE.LoopOnce);
 
             const player2Model = await gltfLoader.loadAsync('../ImagesAndSounds/Cowboy2.glb');
             scene.add(player2Model.scene);
             player2Model.scene.scale.set(1, 1, 1);
             player2Model.scene.position.set(0, 5, 250);
+            player2Model.scene.rotation.y = Math.PI;
+            const p2Mixer = new THREE.AnimationMixer(player2Model.scene);
+            const p2Left = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'MoveLeft'));
+            const p2Right = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'MoveRight'));
+            const p2Shoot = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'FullBodyFire'));
+            p2Shoot.setLoop(THREE.LoopOnce);
+
+            const moveActions = new Map();
+            moveActions.set(player1Model.scene, { left: p1Left, right: p1Right, fire : p1Shoot });
+            moveActions.set(player2Model.scene, { left: p2Left, right: p2Right, fire : p2Shoot });
 
             const loader = new THREE.TextureLoader();
             const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
@@ -115,9 +130,21 @@
 
                     if (data.type === 'pos') {
                         remotePlayer.position.x = data.x;
+                        const acts = moveActions.get(remotePlayer);
+                        if (data.a) {
+                            if (!acts.left.isRunning()) acts.left.reset().play();
+                        } else {
+                            if (acts.left.isRunning()) acts.left.stop();
+                        }
+                        if (data.d) {
+                            if (!acts.right.isRunning()) acts.right.reset().play();
+                        } else {
+                            if (acts.right.isRunning()) acts.right.stop();
+                        }
                     }
                     if (data.type === 'fire') {
                         spawnRay(new THREE.Vector3().copy(data.p1),new THREE.Vector3().copy(data.p2));
+                        acts.fire.reset().play();
                     }
                 }
             };
@@ -138,7 +165,7 @@
                 0.1,
                 1000
             );
-            playerCamera.position.set(localPlayer.position.x, localPlayer.position.y + 10, localPlayer.position.z);
+            playerCamera.position.set(localPlayer.position.x - 5, localPlayer.position.y + 20, localPlayer.position.z - 5);
             scene.add(playerCamera);
 
             let aPressed = false;
@@ -194,13 +221,21 @@
                 }
             });
 
+            const MOVE_SPEED = 50;
             function playerMovement(a, d) {
+                const acts = moveActions.get(localPlayer);
                 const rightX = Math.sign(Math.cos(horizontalRotation));
                 if (a) {
-                    localPlayer.position.x -= 0.5 * rightX;
+                    localPlayer.position.x -= MOVE_SPEED * STEP * rightX;
+                    if (!acts.left.isRunning()) acts.left.reset().play();
+                } else {
+                    if (acts.left.isRunning()) acts.left.stop();
                 }
                 if (d) {
-                    localPlayer.position.x += 0.5 * rightX;
+                    localPlayer.position.x += MOVE_SPEED * STEP * rightX;
+                    if (!acts.right.isRunning()) acts.right.reset().play();
+                } else {
+                    if (acts.right.isRunning()) acts.right.stop();
                 }
                 localPlayer.position.x = Math.max(-250, Math.min(250, localPlayer.position.x));
             }
@@ -228,22 +263,33 @@
                 playerCamera.getWorldDirection(aimDir);
                 const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
                 spawnRay(point1, point2);
-
+                moveActions.get(localPlayer).fire.reset().play();
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'fire', p1:point1, p2:point2 }));
                 }
             }
 
             let facing;
-            function animate() {
-                            
-                requestAnimationFrame(animate);
-                playerMovement(aPressed, dPressed);
-                const box = new THREE.Box3().setFromObject(remotePlayer);
+            const clock = new THREE.Clock();
+            const STEP = 1 / 60;
+            let accumulator = 0;
 
-                if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
-                    ws.send(JSON.stringify({ type: 'pos', x: localPlayer.position.x }));
+            function animate() {
+                requestAnimationFrame(animate);
+                const delta = Math.min(clock.getDelta(), 0.1);
+                accumulator += delta;
+                
+
+                while (accumulator >= STEP) {
+                    playerMovement(aPressed, dPressed);
+                    if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
+                        ws.send(JSON.stringify({ type: 'pos', x: localPlayer.position.x, a: aPressed, d: dPressed }));
+                    }
+                    accumulator -= STEP;
                 }
+
+                p1Mixer.update(delta);
+                p2Mixer.update(delta);
 
                 if (fireRequested) {
                     fire();
@@ -252,9 +298,9 @@
 
                 facing = localPlayer.position.z < 0 ? 1 : -1;
                 playerCamera.position.set(
-                    localPlayer.position.x,
-                    localPlayer.position.y + 10,
-                    localPlayer.position.z - (facing * 20)
+                    localPlayer.position.x - 5,
+                    localPlayer.position.y + 20,
+                    localPlayer.position.z - (facing * 20) - 5
                 );
 
                 const dirX = -Math.sin(horizontalRotation) * Math.cos(VerticalRotation);

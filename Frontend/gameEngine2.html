@@ -1,0 +1,174 @@
+<html>
+    <head>
+        <title>Howdy Lil Lady</title>
+
+        <style>
+            body {
+                margin: 0;
+                overflow: hidden;
+            }
+
+            #crosshair {
+                position: fixed;
+                top: 50%;
+                left: 50%;
+                width: 6px;
+                height: 6px;
+                background: red;
+                border-radius: 50%;
+                transform: translate(-50%, -50%);
+                pointer-events: none;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="crosshair"></div>
+        <!-- Three.js Dependencies -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/RGBELoader.js"></script>
+        <script type="importmap">
+            {
+                "imports": {
+                    "simplex-noise": "https://cdn.jsdelivr.net/npm/simplex-noise@4.0.1/+esm"
+                }
+            }
+        </script>
+
+        <script type="module">
+            const scene = new THREE.Scene();
+
+            //Initialize starting world parameters
+            let players = [];
+            let playerCamera;
+            let myId = null;
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setClearColor(0x111111, 1.0); // Dark grey background
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+            const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+            sun.position.set(100, 200, 100);   // the direction it shines FROM, toward the origin
+            scene.add(sun);
+
+            //Minecraft sand environment
+            const hdr = await new THREE.RGBELoader().loadAsync('../ImagesAndSounds/env.hdr');
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            scene.environment = pmrem.fromEquirectangular(hdr).texture;
+            hdr.dispose();
+            pmrem.dispose();
+            const loader = new THREE.TextureLoader();
+            const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
+            sand.wrapS = sand.wrapT = THREE.RepeatWrapping;
+            sand.repeat.set(5000 / 100, 5000 / 100);
+            sand.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            const terrainGeometry = new THREE.Mesh(
+                new THREE.PlaneGeometry(5000, 5000),
+                new THREE.MeshBasicMaterial({ map: sand })
+            );
+            terrainGeometry.rotation.x = -Math.PI / 2;
+            scene.add(terrainGeometry);
+            const ws = new WebSocket('ws://10.1.222.5:8080'); // Needs to be ipv4 for host computer
+            const testCamera = new THREE.PerspectiveCamera(
+                35,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            testCamera.position.set(0, 100, 0);
+            testCamera.lookAt(new THREE.Vector3(0, 0, 0));
+            scene.add(testCamera);
+
+            
+
+            //Player Model Loader
+            const gltfLoader = new THREE.GLTFLoader();
+
+            class Player {
+                constructor(id, gltf) {
+                    this.id = id;
+                    this.model = gltf.scene;
+                    this.animations = gltf.animations;
+                    this.health = 100;
+                }
+            }
+
+            async function gameStart(numPlayers) {
+                players = new Array(numPlayers).fill(null);
+                let initX = 0;
+                for (let i = 0; i < numPlayers; i++) {
+                    let gltf;
+                    
+                    if (i % 2 == 0) {
+                        gltf = await gltfLoader.loadAsync('../ImagesAndSounds/Cowboy1.glb');
+                    } else {
+                        gltf = await gltfLoader.loadAsync('../ImagesAndSounds/Cowboy2.glb');
+                    }
+                    const player = new Player(i, gltf);
+                    players[i] = player;
+                    scene.add(players[i].model);
+                    players[i].model.position.set(initX, 0, 0);
+                    initX += 10; // Offset each player by 10 units on the x-axis
+                }
+                playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,1000);
+                scene.add(playerCamera);
+                animate();
+            }
+
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+
+                if (msg.type === 'init') {
+                    myId = msg.id;
+                    console.log('I am player', myId);
+                    if (myId === 0) {
+                        const startButton = document.createElement('button');
+                        startButton.textContent = 'Start Game';
+                        startButton.style.position = 'fixed';
+                        startButton.style.top = '50%';
+                        startButton.style.left = '50%';
+                        startButton.style.transform = 'translate(-50%, -50%)';
+                        startButton.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            ws.send(JSON.stringify({ type: 'start' }));
+                            startButton.remove();
+                        });
+                        document.body.appendChild(startButton);
+                    }
+                }
+                if (msg.type === 'gameStart') {
+                    gameStart(msg.numPlayers);
+                }
+
+                
+            };
+
+            document.body.addEventListener('click', function () {
+                if (document.pointerLockElement !== document.body) {
+                    document.body.requestPointerLock();
+                }
+            });
+
+            
+            const clock = new THREE.Clock();
+            const STEP = 1 / 60;
+            let accumulator = 0;
+
+            function animate() {
+                requestAnimationFrame(animate);
+                const delta = Math.min(clock.getDelta(), 0.1);
+                accumulator += delta;
+                
+
+                while (accumulator >= STEP) {
+                    accumulator -= STEP;
+                }
+                renderer.render(scene, playerCamera);
+            }
+        </script>
+    </body>
+</html>
