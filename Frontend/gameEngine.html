@@ -75,9 +75,9 @@
             playerTwoBox.position.z = 250;
 
             const gltfLoader = new THREE.GLTFLoader();
-            const gunModel = await gltfLoader.loadAsync('../ImagesAndSounds/Gun.glb');
-            scene.add(gunModel.scene);
-            gunModel.scene.scale.set(10, 10, 10);
+            const playerModel = await gltfLoader.loadAsync('../ImagesAndSounds/Gun.glb');
+            scene.add(playerModel.scene);
+            playerModel.scene.scale.set(10, 10, 10);
 
             const loader = new THREE.TextureLoader();
             const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
