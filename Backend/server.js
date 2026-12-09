@@ -25,7 +25,7 @@ playerTwoBox.updateMatrixWorld();
 const shootableObjects = [playerOneBox, playerTwoBox];
 
 wss.on('connection', (ws) => {
-  const id = nextId++;
+  const id = (nextId++ % 2);
   clients.set(id,ws);
   players.set(id, { x: 0, y: 5, z: id === 0 ? -250 : 250 });
   console.log(`Player ${id} connected`);
