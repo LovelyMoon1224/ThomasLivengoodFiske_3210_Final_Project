@@ -75,7 +75,7 @@
             );
             terrainGeometry.rotation.x = -Math.PI / 2;
             scene.add(terrainGeometry);
-            const ws = new WebSocket('ws://10.1.222.5:8080'); // Needs to be ipv4 for host computer
+            const ws = new WebSocket('ws://10.1.211.128:8080'); // Needs to be ipv4 for host computer
             const testCamera = new THREE.PerspectiveCamera(
                 35,
                 window.innerWidth / window.innerHeight,
