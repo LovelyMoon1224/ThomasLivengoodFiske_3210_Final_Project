@@ -115,23 +115,6 @@
                 }
             });
 
-            function spawnRay(point1, point2) {
-                const length = point1.distanceTo(point2);
-                const ray = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.5,0.5,length),
-                    new THREE.MeshBasicMaterial({ color: 0xff0000})
-                );
-                ray.position.copy(point1).lerp(point2, 0.5);
-                ray.lookAt(point2);
-                scene.add(ray);
-                
-                setTimeout(() => {
-                    scene.remove(ray);
-                    ray.geometry.dispose();
-                    ray.material.dispose();
-                }, 2000); // Number of ms the ray lasts; 1s = 1000ms
-            }
-
 
             async function fire() {
                 const fire = players[myId].actions['Fire'];
@@ -142,14 +125,12 @@
                     await new Promise(requestAnimationFrame);   // wait one frame, then check again
                 }
                 if (fire.time < 0.5) return;
-                const point1 = new THREE.Vector3();
-                players[myId].model.getObjectByName('Gun').getWorldPosition(point1);
                 const aimDir = new THREE.Vector3();
                 playerCamera.getWorldDirection(aimDir);
                 const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
-                spawnRay(point1, point2);
+                players[myId].spawnRay(point2);
                 if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: 'fire', p1:point1, p2:point2 }));
+                    ws.send(JSON.stringify({ type: 'fire', p2:point2 }));
                 }
             }
 
@@ -191,6 +172,25 @@
                     }
                     return false;
                 }
+                
+                spawnRay(point2) {
+                const point1 = new THREE.Vector3();
+                this.model.getObjectByName('Gun').getWorldPosition(point1);
+                const length = point1.distanceTo(point2);
+                const ray = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.5,0.5,length),
+                    new THREE.MeshBasicMaterial({ color: 0xff0000})
+                );
+                ray.position.copy(point1).lerp(point2, 0.5);
+                ray.lookAt(point2);
+                scene.add(ray);
+                
+                setTimeout(() => {
+                    scene.remove(ray);
+                    ray.geometry.dispose();
+                    ray.material.dispose();
+                }, 150); // Number of ms the ray lasts; 1s = 1000ms
+            }
             }
 
             
@@ -264,6 +264,10 @@
 
                 if (msg.type === 'pos' && players[msg.id]) {
                     players[msg.id].model.position.x = msg.x;
+                }
+
+                if (msg.type === 'fire' && players[msg.id]) {
+                        players[msg.id].spawnRay(new THREE.Vector3().copy(msg.p2));
                 }
 
             };
