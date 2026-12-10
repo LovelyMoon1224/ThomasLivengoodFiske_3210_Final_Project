@@ -39,6 +39,9 @@
             const scene = new THREE.Scene();
 
             //Initialize starting world parameters
+            const clock = new THREE.Clock();
+            const STEP = 1 / 30;
+            let accumulator = 0;
             let players = [];
             let playerCamera;
             let myId = null;
@@ -83,7 +86,38 @@
             testCamera.lookAt(new THREE.Vector3(0, 0, 0));
             scene.add(testCamera);
 
-            
+            //Player input handling
+            let aPressed = false;
+            let dPressed = false;
+            let fireRequested = false;
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'a') {
+                    aPressed = true;
+                }
+                if (event.key === 'd') {
+                    dPressed = true;
+                }
+            });
+            document.addEventListener('mousedown', function (event) {
+                if (event.button === 0) {
+                    fireRequested = true;
+                }
+            });
+
+            document.addEventListener('keyup', function (event) {
+                if (event.key === 'a') {
+                    aPressed = false;
+                }
+                if (event.key === 'd') {
+                    dPressed = false;
+                }
+            });
+
+            function fire() {
+                
+                players[myId].play('Fire');
+            }
 
             //Player Model Loader
             const gltfLoader = new THREE.GLTFLoader();
@@ -93,10 +127,27 @@
                     this.id = id;
                     this.model = gltf.scene;
                     this.animations = gltf.animations;
+                    this.mixer = new THREE.AnimationMixer(this.model);
+                    this.actions = {};
+                    for (const clip of this.animations) {
+                        this.actions[clip.name] = this.mixer.clipAction(clip);
+                    }
                     this.health = 100;
+                    this.actions['Fire'].setLoop(THREE.LoopOnce, 1);
+                }
+                play(name) {
+                    if (this.actions[name] && !this.actions[name].isRunning()) {
+                        this.actions[name].reset().play();
+                    }
+                }
+                stop(name) {
+                    if (this.actions[name] && this.actions[name].isRunning()) {
+                        this.actions[name].stop();
+                    }
                 }
             }
 
+            
             async function gameStart(numPlayers) {
                 players = new Array(numPlayers).fill(null);
                 let initX = 0;
@@ -115,8 +166,11 @@
                     initX += 10; // Offset each player by 10 units on the x-axis
                 }
                 playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,1000);
+                playerCamera.position.set(players[myId].model.position.x - 5, players[myId].model.position.y + 20, players[myId].model.position.z - 5);
+                playerCamera.rotation.order = 'YXZ';
                 scene.add(playerCamera);
                 animate();
+                
             }
 
             ws.onmessage = (event) => {
@@ -153,21 +207,66 @@
                 }
             });
 
-            
-            const clock = new THREE.Clock();
-            const STEP = 1 / 60;
-            let accumulator = 0;
+            //Mouse Controls
+            let mouseSensitivity = 0.005;
+            let horizontalRotation = 0; // Rotation left and right
+            let VerticalRotation = 0; // Rotation up and down
+            const maxPitch = Math.PI / 2 - 0.01;
+            let yawRangeDegrees = 90;
+            let yawLimit = (yawRangeDegrees / 2) * Math.PI / 180;
+            let baseYaw = 0;
+            document.addEventListener('mousemove', function (event) { // Rotates the camera based on mouse movement while pointer lock is active
+                if (document.pointerLockElement === document.body) {
+                    //horizontalRotation = Math.max(baseYaw - yawLimit, Math.min(baseYaw + yawLimit, horizontalRotation - event.movementX * mouseSensitivity));
+                    horizontalRotation -= event.movementX * mouseSensitivity;
+
+                    VerticalRotation -= event.movementY * mouseSensitivity;
+                    VerticalRotation = Math.max(-maxPitch, Math.min(maxPitch, VerticalRotation));
+                }
+            });
+
+            //Player Movement
+            const MOVE_SPEED = 50;
+            function playerMovement(a, d) {
+                const rightX = Math.sign(Math.cos(horizontalRotation));
+                if (a) {
+                    players[myId].model.position.x -= MOVE_SPEED * STEP * rightX;
+                    players[myId].play('MoveRight');
+                } else {
+                    players[myId].stop('MoveRight');
+                }
+                if (d) {
+                    players[myId].model.position.x += MOVE_SPEED * STEP * rightX;
+                    players[myId].play('MoveLeft');
+                } else {
+                    players[myId].stop('MoveLeft');
+                }
+            }
+
 
             function animate() {
-                requestAnimationFrame(animate);
+                requestAnimationFrame(animate); //Keep as first line
                 const delta = Math.min(clock.getDelta(), 0.1);
                 accumulator += delta;
                 
 
                 while (accumulator >= STEP) {
                     accumulator -= STEP;
+                    playerMovement(aPressed, dPressed);
+                    if (fireRequested) {
+                        fire();
+                        fireRequested = false;
+                    }
                 }
-                renderer.render(scene, playerCamera);
+
+                for (const p of players) {
+                    if (p) p.mixer.update(delta);
+                }
+                playerCamera.rotation.y = horizontalRotation;
+                playerCamera.rotation.x = VerticalRotation;
+                playerCamera.position.set(players[myId].model.position.x, players[myId].model.position.y + 19.5, players[myId].model.position.z - 10);
+
+                renderer.render(scene, playerCamera); //Keep as last line
             }
         </script>
     </body>
