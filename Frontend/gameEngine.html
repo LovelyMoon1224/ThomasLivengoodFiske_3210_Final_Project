@@ -72,7 +72,7 @@
             const p1Left = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'MoveLeft'));
             const p1Right = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'MoveRight'));
             const p1Shoot = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'FullBodyFire'));
-            p1Shoot.setLoop(THREE.LoopOnce);
+            // p1Shoot.setLoop(THREE.LoopOnce);
 
             const player2Model = await gltfLoader.loadAsync('../ImagesAndSounds/Cowboy2.glb');
             scene.add(player2Model.scene);
@@ -83,7 +83,7 @@
             const p2Left = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'MoveLeft'));
             const p2Right = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'MoveRight'));
             const p2Shoot = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'FullBodyFire'));
-            p2Shoot.setLoop(THREE.LoopOnce);
+            // p2Shoot.setLoop(THREE.LoopOnce);
 
             const moveActions = new Map();
             moveActions.set(player1Model.scene, { left: p1Left, right: p1Right, fire : p1Shoot });
@@ -263,7 +263,7 @@
                 playerCamera.getWorldDirection(aimDir);
                 const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
                 spawnRay(point1, point2);
-                moveActions.get(localPlayer).fire.reset().play();
+                // moveActions.get(localPlayer).fire.reset().play();
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'fire', p1:point1, p2:point2 }));
                 }
