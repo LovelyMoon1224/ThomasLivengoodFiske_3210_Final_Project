@@ -239,6 +239,201 @@
                 }
             }
 
+function getTerrainHeight(x, y) {
+
+let height = 0;
+
+// height += noise2D(x * 0.005, y * 0.005) * 40; //Octave 1: amplitude - 40, frequency - 0.005
+
+// height += noise2D(x * 0.01, y * 0.01) * 20; //Octave 2: amplitude - 20, frequency - 0.01
+
+// height += noise2D(x * 0.02, y * 0.02) * 10; //Octave 3: amplitude - 10, frequency - 0.02
+
+return height; //output the total height after all the noise added up
+}
+
+               //Uses dynamic grammars to generate tumbleweeds
+                const grammar1 = {
+    axiom: "X",
+    rules: {
+        X: [{weight:0.4, substitution:"F[+X][-X][=X][_F]FX"},
+            {weight:0.15, substitution:"F[+X]FX"},
+            {weight:0.15, substitution:"F[-X]FX"},
+            {weight:0.15, substitution:"F[=X]FX"},
+            {weight:0.15, substitution:"F[_X]FX"}
+        ],
+        F: [{weight:0.5, substitution:"FF"},
+            {weight:0.5, substitution:"F"}
+        ]
+    }
+  };
+
+  const grammar2 = {
+    axiom: "X",
+    rules: {
+        X: [{weight:0.2, substitution:"F[+X][-X][=X][_F]FX"},
+            {weight:0.2, substitution:"F[+X][_X]FX"},
+            {weight:0.2, substitution:"F[-X][=X]FX"},
+            {weight:0.2, substitution:"F[=X][+X]FX"},
+            {weight:0.2, substitution:"F[_X][-X]FX"}
+        ]
+    }
+  };
+
+  const grammar3 = {
+    axiom: "X",
+    rules: {
+        X: [{weight:0.6, substitution:"FF[+X][-X][=X][_F]FX"},
+            {weight:0.1, substitution:"FF[+X]FX"},
+            {weight:0.1, substitution:"FF[-X]FX"},
+            {weight:0.1, substitution:"FF[=X]FX"},
+            {weight:0.1, substitution:"FF[_X]FX"}
+        ]
+    }
+  };
+
+  function generateTumbleWeed(grammar, iterations){
+    let result = grammar.axiom;
+    for(let i = 0; i < iterations; i++){
+        let next = "";
+        for(const symbol of result){
+            const choices = grammar.rules[symbol];
+            
+            if(!choices){
+                next +=  symbol;
+                continue;
+            }
+            const total = choices.reduce((sum, rule) => sum + rule.weight, 0);
+            let choice = Math.random() * total;
+
+            for (const rule of choices){
+                choice -= rule.weight;
+                if(choice <= 0){
+                    next += rule.substitution;
+                    break;  
+                }
+            }
+        }
+    result = next;
+    }
+    return result;
+  }
+
+  function createTumbleWeed(x, z, iterations = 50, grammar){
+    const instructions = generateTumbleWeed(grammar, iterations);
+    const vertices = [];
+    const pos = new THREE.Vector3(0, getTerrainHeight(x, -z), 0);
+    const direction = new THREE.Vector3(0, 1, 0);
+    const stack = [];
+    const angle = THREE.MathUtils.degToRad(25);
+    const branchLength = 0.2;
+    const axis1 = new THREE.Vector3(0,0,1);
+    const axis2 = new THREE.Vector3(1,0,0);
+    const treeGroup = new THREE.Group();
+    treeGroup.position.set(x,0,z);
+    const textureLoader = new THREE.TextureLoader();
+    const tumbleWeedTexture = textureLoader.load('dry-grass-field-with-barren-texture-creating-natural-ground-cover-and-rustic-pattern-global-warming-climate-change-disaster-cracked-parched-arid-drought-dead-meadow-pasture-heat-photo.jpeg');
+    const branchQueue = [];
+
+    const branchGeometry = new THREE.CylinderGeometry(0.01, 0.01, 0.2, 6);
+    const tumbleWeedMaterial = new THREE.MeshLambertMaterial({ map: tumbleWeedTexture });
+    for(const symbol of instructions){
+        if(symbol === "F"){
+            const end = pos.clone().addScaledVector(direction, branchLength);
+            const branch = new THREE.Mesh(branchGeometry,tumbleWeedMaterial);
+
+            //Make trees cast shadows
+            branch.castShadow = true;
+
+            if (Math.abs(direction.x) != 0 || Math.abs(direction.z) != 0) {
+                branchQueue.push({
+                    start: pos.clone(),
+                    end: end.clone(),
+                    mesh: branch
+                });
+            }
+            branch.position.copy(pos).add(end).multiplyScalar(0.5);
+            branch.quaternion.setFromUnitVectors(
+            new THREE.Vector3(0,1,0), end.clone().sub(pos).normalize());
+            branch.scale.y = end.distanceTo(pos);
+            treeGroup.add(branch);
+            pos.copy(end);
+        } else if (symbol === "+"){
+            direction.applyAxisAngle(axis1, angle);
+        } else if (symbol === "-"){
+            direction.applyAxisAngle(axis1, -angle);
+        } else if (symbol === "="){
+            direction.applyAxisAngle(axis2, angle);
+        } else if (symbol === "_"){
+            direction.applyAxisAngle(axis2, -angle);
+        } else if (symbol === "["){
+            stack.push({position: pos.clone(),direction:direction.clone()});
+        } else if (symbol === "]"){
+            const state = stack.pop();
+            if(state){
+                pos.copy(state.position);
+                direction.copy(state.direction);
+
+            }
+        }
+    }
+    const treeGeometry = new THREE.BufferGeometry();
+    branchQueue.sort((a, b) => {
+        const distanceA = Math.sqrt(a.end.x ** 2 + a.end.z ** 2);
+        const distanceB = Math.sqrt(b.end.x ** 2 + b.end.z ** 2);
+
+        return distanceB - distanceA;
+    });
+    treeGroup.branchQueue = branchQueue;
+    treeGeometry.setAttribute("position",
+        new THREE.Float32BufferAttribute(vertices, 3)
+    );
+    
+    return treeGroup;
+  }
+
+  const tree1Count = 100;
+  const tree2Count = 100;
+  const tree3Count = 100;
+  const trees = [];
+  const renderDistance = 100;
+
+  function populateTrees(tree1Count, tree2Count, tree3Count){
+
+    for(let i = 0; i < tree1Count; i++){
+        const x = (Math.random() - 0.5) * 250;
+        const z = (Math.random() - 0.5) * 250;
+        const iterations = 3 + Math.floor(Math.random() * 3);
+        const tree = createTumbleWeed(x, z, iterations, grammar1);
+        scene.add(tree);
+        trees.push(tree);        
+    };
+    for(let i = 0; i < tree2Count; i++){
+        const x = (Math.random() - 0.5) * 250;
+        const z = (Math.random() - 0.5) * 250;
+        const iterations = 3 + Math.floor(Math.random() * 3);
+        const tree = createTumbleWeed(x, z, iterations, grammar2); 
+        scene.add(tree);
+        trees.push(tree);
+    };
+    for(let i = 0; i < tree3Count; i++){
+        const x = (Math.random() - 0.5) * 250;
+        const z = (Math.random() - 0.5) * 250;
+        const iterations = 2 + Math.floor(Math.random() * 2);
+        const tree = createTumbleWeed(x, z, iterations, grammar3); 
+        scene.add(tree);
+        trees.push(tree);
+    };
+  }
+  populateTrees(tree1Count,tree2Count,tree3Count);
+  
+  const treeBoxes = trees.map(tree => {
+        const baseY = getTerrainHeight(tree.position.x, -tree.position.z);
+        const height = 5;
+        const width = 0.8;
+    return new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(tree.position.x, baseY + height/2, tree.position.z),
+        new THREE.Vector3(width, height, width));});
             let facing;
             function animate() {
                             
