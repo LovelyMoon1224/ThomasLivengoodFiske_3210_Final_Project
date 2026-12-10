@@ -263,7 +263,6 @@
                 playerCamera.getWorldDirection(aimDir);
                 const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
                 spawnRay(point1, point2);
-                // moveActions.get(localPlayer).fire.reset().play();
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'fire', p1:point1, p2:point2 }));
                 }
