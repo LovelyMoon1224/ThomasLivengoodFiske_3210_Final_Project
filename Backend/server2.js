@@ -31,7 +31,28 @@ wss.on('connection', (ws) => {
         }
       }
     }
+
+    if (parsed.type === 'anim') {
+      const out = JSON.stringify({ ...parsed, id });
+      for (const [otherId, otherWs] of clients) {
+        if (otherId !== id && otherWs.readyState === 1) otherWs.send(out);
+      }
+    }
+
+    if (parsed.type === 'pos') {
+      const out = JSON.stringify({ ...parsed, id });
+      for (const [otherId, otherWs] of clients) {
+        if (otherId !== id && otherWs.readyState === 1) otherWs.send(out);
+      }
+    }
     
+    if (parsed.type === 'fire') {
+      const out = JSON.stringify({ ...parsed, id });
+      for (const [otherId, otherWs] of clients) {
+        if (otherId !== id && otherWs.readyState === 1) otherWs.send(out);
+      }
+    }
+
   });
 
   ws.on('close', () => {

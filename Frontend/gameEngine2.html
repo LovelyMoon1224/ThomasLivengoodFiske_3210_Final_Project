@@ -133,11 +133,17 @@
             }
 
 
-            function fire() {
-                if (players[myId].actions['Fire'].isRunning()) return;
-
+            async function fire() {
+                const fire = players[myId].actions['Fire'];
+                if (fire.isRunning()) return;
                 players[myId].play('Fire');
-                const point1 = new THREE.Vector3(localPlayer.position.x, 5, localPlayer.position.z);
+                
+                while (fire.isRunning() && fire.time < 0.5) {
+                    await new Promise(requestAnimationFrame);   // wait one frame, then check again
+                }
+                if (fire.time < 0.5) return;
+                const point1 = new THREE.Vector3();
+                players[myId].model.getObjectByName('Gun').getWorldPosition(point1);
                 const aimDir = new THREE.Vector3();
                 playerCamera.getWorldDirection(aimDir);
                 const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
@@ -167,12 +173,23 @@
                 play(name) {
                     if (this.actions[name] && !this.actions[name].isRunning()) {
                         this.actions[name].reset().play();
+                        if (this.id === myId && ws.readyState === WebSocket.OPEN) {
+                            ws.send(JSON.stringify({type: 'anim', name: name, state: 'play'}));
+                        }
+                        return true;
                     }
+                    return false;
                 }
+
                 stop(name) {
                     if (this.actions[name] && this.actions[name].isRunning()) {
                         this.actions[name].stop();
+                        if (this.id === myId && ws.readyState === WebSocket.OPEN) {
+                            ws.send(JSON.stringify({type: 'anim', name: name, state: 'stop'}));
+                        }
+                        return true;
                     }
+                    return false;
                 }
             }
 
@@ -203,6 +220,10 @@
                 playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,1000);
                 playerCamera.position.set(players[myId].model.position.x - 5, players[myId].model.position.y + 20, players[myId].model.position.z - 5);
                 playerCamera.rotation.order = 'YXZ';
+                if (myId % 2 === 0) {
+                    horizontalRotation = Math.PI;
+                    baseYaw = Math.PI;
+                }
                 scene.add(playerCamera);
                 animate();
                 
@@ -229,11 +250,22 @@
                         document.body.appendChild(startButton);
                     }
                 }
+
                 if (msg.type === 'gameStart') {
                     gameStart(msg.numPlayers);
                 }
 
-                
+                if (msg.type === 'anim' && players[msg.id]) {
+                    if (msg.state === 'play') {
+                        players[msg.id].play(msg.name);
+                    }
+                    else players[msg.id].stop(msg.name);
+                }
+
+                if (msg.type === 'pos' && players[msg.id]) {
+                    players[msg.id].model.position.x = msg.x;
+                }
+
             };
 
             document.body.addEventListener('click', function () {
@@ -247,13 +279,13 @@
             let horizontalRotation = 0; // Rotation left and right
             let VerticalRotation = 0; // Rotation up and down
             const maxPitch = Math.PI / 2 - 0.01;
-            let yawRangeDegrees = 90;
+            let yawRangeDegrees = 45;
             let yawLimit = (yawRangeDegrees / 2) * Math.PI / 180;
             let baseYaw = 0;
             document.addEventListener('mousemove', function (event) { // Rotates the camera based on mouse movement while pointer lock is active
                 if (document.pointerLockElement === document.body) {
-                    //horizontalRotation = Math.max(baseYaw - yawLimit, Math.min(baseYaw + yawLimit, horizontalRotation - event.movementX * mouseSensitivity));
-                    horizontalRotation -= event.movementX * mouseSensitivity;
+                    horizontalRotation = Math.max(baseYaw - yawLimit, Math.min(baseYaw + yawLimit, horizontalRotation - event.movementX * mouseSensitivity));
+                    //horizontalRotation -= event.movementX * mouseSensitivity;
 
                     VerticalRotation -= event.movementY * mouseSensitivity;
                     VerticalRotation = Math.max(-maxPitch, Math.min(maxPitch, VerticalRotation));
@@ -275,6 +307,9 @@
                     players[myId].play('MoveLeft');
                 } else {
                     players[myId].stop('MoveLeft');
+                }
+                if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
+                    ws.send(JSON.stringify({ type: 'pos', x: players[myId].model.position.x, a: aPressed, d: dPressed }));
                 }
             }
 
@@ -300,7 +335,9 @@
                 }
                 playerCamera.rotation.y = horizontalRotation;
                 playerCamera.rotation.x = VerticalRotation;
-                playerCamera.position.set(players[myId].model.position.x-8, players[myId].model.position.y + 18, players[myId].model.position.z - 30);
+                playerCamera.position.set(players[myId].model.position.x-8 * (myId % 2 === 0 ? 1 : -1), 
+                players[myId].model.position.y + 18, 
+                players[myId].model.position.z - 30 * (myId % 2 === 0 ? 1 : -1));
 
                 renderer.render(scene, playerCamera); //Keep as last line
             }
