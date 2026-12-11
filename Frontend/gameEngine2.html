@@ -107,6 +107,9 @@
                 if (event.key === 'd') {
                     dPressed = true;
                 }
+                if (event.key === 'r') {
+                    ammo = Math.min(ammo+1, 6);
+                }
             });
 
             document.addEventListener('keyup', function (event) {
