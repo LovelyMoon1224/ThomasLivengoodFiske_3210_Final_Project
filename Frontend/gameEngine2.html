@@ -109,7 +109,7 @@
                     dPressed = true;
                 }
                 if (event.key === 'r') {
-                    if (ammo < 6) {
+                    if (ammo < 6 && !players[myId].actions['Reload'].isRunning()) { //only allow reloads when anim is not playing :)
                         ammo++;
                         if (ws.readyState === WebSocket.OPEN) {
                             ws.send(JSON.stringify({type: 'reload'}));
