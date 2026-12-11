@@ -27,7 +27,7 @@
         <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/RGBELoader.js"></script>
-        
+        <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
         <script type="importmap">
             {
                 "imports": {
@@ -84,6 +84,7 @@
             hdr.dispose();
             pmrem.dispose();
             const loader = new THREE.TextureLoader();
+            const woodTexture = await loader.loadAsync('../ImagesAndSounds/BoardModels/woodtexture.jpg');
             const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
             sand.wrapS = sand.wrapT = THREE.RepeatWrapping;
             sand.repeat.set(5000 / 100, 5000 / 100);
@@ -94,7 +95,7 @@
             );
             terrainGeometry.rotation.x = -Math.PI / 2;
             scene.add(terrainGeometry);
-            const ws = new WebSocket('ws://192.168.1.173:8080'); // Needs to be ipv4 for host computer
+            const ws = new WebSocket('ws://10.1.211.38:8080'); // Needs to be ipv4 for host computer
             const testCamera = new THREE.PerspectiveCamera(
                 35,
                 window.innerWidth / window.innerHeight,
@@ -131,54 +132,13 @@
             let fireRequested = false;
             let zoom = false;
 
-            document.addEventListener('keydown', function (event) {
-                if (event.key === 'a') {
-                    aPressed = true;
+            function shuffle(arr) {
+                for (let i = arr.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [arr[i], arr[j]] = [arr[j], arr[i]];
                 }
-                if (event.key === 'd') {
-                    dPressed = true;
-                }
-                if (event.key === 'r') {
-                    if (ammo < 6 && !players[myId].actions['Reload'].isRunning()) { //only allow reloads when anim is not playing :)
-                        ammo++;
-                        if (ws.readyState === WebSocket.OPEN) {
-                            ws.send(JSON.stringify({type: 'reload'}));
-                        } 
-                        players[myId].play('Reload');
-                        players[myId].reloadSound.play();
-                    }
-                }
-            });
-
-            document.addEventListener('keyup', function (event) {
-                if (event.key === 'a') {
-                    aPressed = false;
-                }
-                if (event.key === 'd') {
-                    dPressed = false;
-                }
-            });
-
-            document.addEventListener('mousedown', function (event) {
-                if (event.button === 0) {
-                    if (!players[myId] || !players[myId].isAlive) return;
-                    fireRequested = true;
-                }
-                if (event.button === 2) {
-                    zoom = true;
-                    mouseSensitivity = 0.0005;
-                }
-            });
-
-            document.addEventListener('mouseup', function (event) {
-                if (event.button === 2) {
-                    zoom = false;
-                    mouseSensitivity = 0.005;
-                }
-            });
-
-            
-
+                return arr;
+            }
 
             async function fire() {
                 if (!players[myId] || !players[myId].isAlive) return;
@@ -335,26 +295,59 @@
                 
 
                 spawnRay(point2) {
-                const point1 = new THREE.Vector3();
-                this.model.getObjectByName('Gun').getWorldPosition(point1);
-                const length = point1.distanceTo(point2);
-                const ray = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.5,0.5,length),
-                    new THREE.MeshBasicMaterial({ color: 0xff0000})
-                );
-                ray.position.copy(point1).lerp(point2, 0.5);
-                ray.lookAt(point2);
-                scene.add(ray);
-                
-                setTimeout(() => {
-                    scene.remove(ray);
-                    ray.geometry.dispose();
-                    ray.material.dispose();
-                }, 150); // Number of ms the ray lasts; 1s = 1000ms
-            }
+                    const point1 = new THREE.Vector3();
+                    this.model.getObjectByName('Gun').getWorldPosition(point1);
+                    const length = point1.distanceTo(point2);
+                    const ray = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.5, 0.5, length),
+                        new THREE.MeshBasicMaterial({ color: 0xff0000 })
+                    );
+                    ray.position.copy(point1).lerp(point2, 0.5);
+                    ray.lookAt(point2);
+                    scene.add(ray);
+
+                    setTimeout(() => {
+                        scene.remove(ray);
+                        ray.geometry.dispose();
+                        ray.material.dispose();
+                    }, 150); // Number of ms the ray lasts; 1s = 1000ms
+                }
             }
 
-            
+            class obstacle {
+                constructor(gltfs) {
+                    this.models = [];
+                    for (const gltf of gltfs) {
+                        this.models.push(gltf.scene.clone());
+                    }
+                    shuffle(this.models);
+                    this.models.forEach((model, i) => {
+                        model.scale.set(10,3,1);
+                        model.position.x = i * 5; //Separates the models apart.
+                    });
+                    const geometries = [];
+                    for (const model of this.models) {
+                        model.updateMatrixWorld(true);
+                        model.traverse((child) => {
+                            if (child.isMesh) {
+                                const geo = child.geometry.clone();
+                                geo.applyMatrix4(child.matrixWorld);
+                                geometries.push(geo);  
+                            }
+                        });
+                    }
+                    const mergedGeometry = THREE.BufferGeometryUtils.mergeBufferGeometries(geometries);
+                    const woodMaterial = new THREE.MeshStandardMaterial({ map: woodTexture });
+                    const combined = new THREE.Mesh(mergedGeometry, woodMaterial);
+                    this.model = combined;
+
+                    this.breakSound = new THREE.PositionalAudio(listener);
+                    this.breakSound.setBuffer(gunShotSound);
+                    this.breakSound.setRefDistance(50);
+                    this.model.add(this.breakSound);
+                }
+            }
+
             async function gameStart(numPlayers) {
                 players = new Array(numPlayers).fill(null);
                 let initX = 0;
@@ -378,7 +371,19 @@
                         initX += 10;
                     }
                 }
-                playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,10000);
+                const boardFiles = ['board1.glb', 'board2.glb', 'board3.glb', 'board4.glb'];
+                const boardModels = [];
+                for (const model of boardFiles) {
+                    boardModels.push(await gltfLoader.loadAsync('../ImagesAndSounds/BoardModels/' + model));
+                }
+
+                const obstacleList = [];
+                for (let i = 0; i < 10; i++) { //i<numObstacles
+                    const newObstacle = new obstacle(boardModels);
+                    scene.add(newObstacle.model);
+                    obstacleList.push(newObstacle);
+                }
+                playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,1000);
                 playerCamera.position.set(players[myId].model.position.x - 5, players[myId].model.position.y + 20, players[myId].model.position.z - 5);
                 playerCamera.rotation.order = 'YXZ';
                 if (myId % 2 === 0) {
@@ -388,6 +393,52 @@
                 scene.add(playerCamera);
                 playerCamera.add(listener); //Attatches ears to camera to auto track player movement
                 animate();
+
+                document.addEventListener('keydown', function (event) {
+                if (event.key === 'a') {
+                    aPressed = true;
+                }
+                if (event.key === 'd') {
+                    dPressed = true;
+                }
+                if (event.key === 'r') {
+                    if (ammo < 6 && !players[myId].actions['Reload'].isRunning()) { //only allow reloads when anim is not playing :)
+                        ammo++;
+                        if (ws.readyState === WebSocket.OPEN) {
+                            ws.send(JSON.stringify({type: 'reload'}));
+                        } 
+                        players[myId].play('Reload');
+                        players[myId].reloadSound.play();
+                    }
+                }
+            });
+
+            document.addEventListener('keyup', function (event) {
+                if (event.key === 'a') {
+                    aPressed = false;
+                }
+                if (event.key === 'd') {
+                    dPressed = false;
+                }
+            });
+
+            document.addEventListener('mousedown', function (event) {
+                if (event.button === 0) {
+                    if (!players[myId] || !players[myId].isAlive) return;
+                    fireRequested = true;
+                }
+                if (event.button === 2) {
+                    zoom = true;
+                    mouseSensitivity = 0.0005;
+                }
+            });
+
+            document.addEventListener('mouseup', function (event) {
+                if (event.button === 2) {
+                    zoom = false;
+                    mouseSensitivity = 0.005;
+                }
+            });
 
                 
                 //town environment
@@ -554,6 +605,7 @@
 
             function animate() {
                 requestAnimationFrame(animate); //Keep as first line
+                woodTexture.anisotropy = renderer.capabilities.getMaxAnisotropy(); //setting this each frame because tabbing out was breaking it for some reason?
                 const delta = Math.min(clock.getDelta(), 0.1);
                 accumulator += delta;
             
