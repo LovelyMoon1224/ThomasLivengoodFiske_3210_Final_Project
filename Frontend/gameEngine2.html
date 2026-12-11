@@ -54,6 +54,8 @@
             const normDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/NormalDeath.mp3');
             const walkSandSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/WalkingSand.mp3');
             const reloadSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Reload.mp3');
+            const clockSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/clock.mp3');
+
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
             renderer.setSize(window.innerWidth, window.innerHeight);
@@ -63,8 +65,16 @@
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+
+            //the sun
+            const sunMat = new THREE.MeshBasicMaterial({ color: 0xffdd77 });
+            const sunGeo = new THREE.SphereGeometry(120, 32, 32);
+            const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+            sunMesh.position.set(0, 4000, 0);
+            scene.add(sunMesh);
+
             const sun = new THREE.DirectionalLight(0xffffff, 1.0);
-            sun.position.set(100, 200, 100);   // the direction it shines FROM, toward the origin
+            sun.position.set(100, 4000, 100);   // the direction it shines FROM, toward the origin
             scene.add(sun);
 
             //Minecraft sand environment
@@ -96,6 +106,26 @@
             testCamera.lookAt(new THREE.Vector3(0, 0, 0));
             scene.add(testCamera);
 
+
+
+            //skybox
+            const skyboxGeo = new THREE.BoxGeometry(9000,9000,9000);
+            const skyboxloader = new THREE.TextureLoader();
+            const matArray = [
+                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxright.png'), side: THREE.BackSide}),
+                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxleft.png'), side: THREE.BackSide}),
+                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxtop.png'), side: THREE.BackSide}),
+                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxbottom.png'), side: THREE.BackSide}),
+                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxfront.png'), side: THREE.BackSide}),
+                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxback.png'), side: THREE.BackSide}),
+                ];
+                    
+            const skybox = new THREE.Mesh(skyboxGeo, matArray);
+            //skybox.position.set(0, 0, 0);
+
+            scene.add(skybox);
+
+         
             //Player input handling
             let aPressed = false;
             let dPressed = false;
@@ -358,7 +388,7 @@
                 playerCamera.rotation.order = 'YXZ';
                 if (myId % 2 === 0) {
                     horizontalRotation = Math.PI;
-                    baseYaw = Math.PI;
+                    baseYaw = Math.PI; //Old limited-rotation base yaw
                 }
                 scene.add(playerCamera);
                 playerCamera.add(listener); //Attatches ears to camera to auto track player movement
@@ -412,6 +442,43 @@
             });
 
                 
+                //town environment
+                const townLoader = new THREE.GLTFLoader();
+                const saloon = await townLoader.loadAsync('../ImagesAndSounds/saloon.glb');
+                scene.add(saloon.scene);
+                saloon.scene.position.set(230, 0, 0);
+                saloon.scene.rotation.set(0, Math.PI/2, 0);
+                saloon.scene.scale.set(10, 10, 10);
+
+                const townhall = await townLoader.loadAsync('../ImagesAndSounds/townhall.glb');
+                scene.add(townhall.scene);
+                townhall.scene.position.set(-295, 0, 0);
+                townhall.scene.rotation.set(0, 0, 0);
+                townhall.scene.scale.set(10, 10, 10);
+
+                const houses1 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
+                scene.add(houses1.scene);
+                houses1.scene.position.set(-240, 0, -300);
+                houses1.scene.rotation.set(0, 0, 0);
+                houses1.scene.scale.set(7, 7, 7);
+
+                const houses2 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
+                scene.add(houses2.scene);
+                houses2.scene.position.set(-240, 0, 300);
+                houses2.scene.rotation.set(0, 0, 0);
+                houses2.scene.scale.set(7, 7, 7);
+                
+                const houses3 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
+                scene.add(houses3.scene);
+                houses3.scene.position.set(310, 0, -400);
+                houses3.scene.rotation.set(0, Math.PI, 0);
+                houses3.scene.scale.set(7, 7, 7);
+
+                const houses4 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
+                scene.add(houses4.scene);
+                houses4.scene.position.set(310, 0, 400);
+                houses4.scene.rotation.set(0, Math.PI, 0);
+                houses4.scene.scale.set(7, 7, 7);
             }
 
             ws.onmessage = (event) => {
@@ -436,8 +503,18 @@
                     }
                 }
 
+                
+                const clockAudio = new THREE.Audio(listener);
+                clockAudio.setBuffer(clockSound);
+                clockAudio.setVolume(3);
+                let clockPlayed = false;
+
                 if (msg.type === 'gameStart') {
                     gameStart(msg.numPlayers);
+                    if (!clockPlayed) {
+                    clockPlayed = true;
+                    clockAudio.play();
+    }
                 }
 
                 if (msg.type === 'anim' && players[msg.id]) {
@@ -475,7 +552,7 @@
 
             //Mouse Controls
             let mouseSensitivity = 0.005;
-            let horizontalRotation = 0; // Rotation left and right
+             let horizontalRotation = 0; // Rotation left and right
             let VerticalRotation = 0; // Rotation up and down
             const maxPitch = Math.PI / 2 - 0.01;
             let yawRangeDegrees = 30;
@@ -489,22 +566,27 @@
                     VerticalRotation -= event.movementY * mouseSensitivity;
                     VerticalRotation = Math.max(-maxPitch, Math.min(maxPitch, VerticalRotation));
                 }
-            });
+                });
 
             //Player Movement
             const MOVE_SPEED = 50;
+            const STREET_MIN_X = -170; 
+            const STREET_MAX_X = 200;  
+
             function playerMovement(a, d) {
                 if (!players[myId].isAlive) return;
                 const rightX = Math.sign(Math.cos(horizontalRotation));
                 if (a) {
                     players[myId].model.position.x -= MOVE_SPEED * STEP * rightX; 
                     players[myId].play('MoveRight');
+                    players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, STREET_MIN_X, STREET_MAX_X);
                 } else {
                     players[myId].stop('MoveRight'); 
                 }
                 if (d) {
                     players[myId].model.position.x += MOVE_SPEED * STEP * rightX;
                     players[myId].play('MoveLeft');
+                    players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, STREET_MIN_X, STREET_MAX_X);
                 } else {
                     players[myId].stop('MoveLeft');
                 }
