@@ -441,7 +441,7 @@
             //Player Movement
             const MOVE_SPEED = 50;
             function playerMovement(a, d) {
-                if (players[myId].Dead) return;
+                if (!players[myId].isAlive) return;
                 const rightX = Math.sign(Math.cos(horizontalRotation));
                 if (a) {
                     players[myId].model.position.x -= MOVE_SPEED * STEP * rightX; 
