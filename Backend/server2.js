@@ -8,7 +8,12 @@ console.log('Server listening on port 8080');
 
 
 class Player {
-  constructor(id, gltf) {
+  constructor(id) {
+    this.id = id;
+    this.hatHitbox = new THREE.Box3();
+    this.neckBox = new THREE.Box3();
+    this.headHitbox = new THREE.Box3();
+    this.bodyHitbox = new THREE.Box3();
     
   }
 }
@@ -45,11 +50,18 @@ wss.on('connection', (ws) => {
         if (otherId !== id && otherWs.readyState === 1) otherWs.send(out);
       }
     }
-    
+
     if (parsed.type === 'fire') {
       const out = JSON.stringify({ ...parsed, id });
       for (const [otherId, otherWs] of clients) {
         if (otherId !== id && otherWs.readyState === 1) otherWs.send(out);
+      }
+    }
+
+    if (parsed.type === 'hit') {
+      const out = JSON.stringify({ ...parsed, id });
+      for (const [otherId, otherWs] of clients) {
+        if (otherWs.readyState === 1) otherWs.send(out);
       }
     }
 

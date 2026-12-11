@@ -38,7 +38,7 @@
 
         <script type="module">
             const scene = new THREE.Scene();
-
+            
             //Initialize starting world parameters
             const clock = new THREE.Clock();
             const STEP = 1 / 60;
@@ -91,6 +91,7 @@
             let aPressed = false;
             let dPressed = false;
             let fireRequested = false;
+            let zoom = false;
 
             document.addEventListener('keydown', function (event) {
                 if (event.key === 'a') {
@@ -98,11 +99,6 @@
                 }
                 if (event.key === 'd') {
                     dPressed = true;
-                }
-            });
-            document.addEventListener('mousedown', function (event) {
-                if (event.button === 0) {
-                    fireRequested = true;
                 }
             });
 
@@ -114,6 +110,25 @@
                     dPressed = false;
                 }
             });
+
+            document.addEventListener('mousedown', function (event) {
+                if (event.button === 0) {
+                    fireRequested = true;
+                }
+                if (event.button === 2) {
+                    zoom = true;
+                    mouseSensitivity = 0.0005;
+                }
+            });
+
+            document.addEventListener('mouseup', function (event) {
+                if (event.button === 2) {
+                    zoom = false;
+                    mouseSensitivity = 0.005;
+                }
+            });
+
+            
 
 
             async function fire() {
@@ -127,11 +142,25 @@
                 if (fire.time < 0.5) return;
                 const aimDir = new THREE.Vector3();
                 playerCamera.getWorldDirection(aimDir);
+                const point1 = new THREE.Vector3();
+                players[myId].model.getObjectByName('Gun').getWorldPosition(point1);
                 const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
                 players[myId].spawnRay(point2);
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'fire', p2:point2 }));
                 }
+                const raycaster = new THREE.Raycaster(point1, point2.clone().sub(point1).normalize(), 0, 550);
+                for (const p of players) {
+                    if (!p || p.id === myId) continue;
+                    p.model.updateMatrixWorld(true);
+                    const hits = raycaster.intersectObject(p.model, true);
+        
+                    if (hits.length > 0 && ws.readyState === WebSocket.OPEN) {
+                        console.log('hit player', p.id, hits[0].object.name);
+                        ws.send(JSON.stringify({ type: 'hit', target:p.id, mesh: hits[0].object.name, point: hits[0].point }));
+                    }
+                }
+                
             }
 
             //Player Model Loader
@@ -139,6 +168,7 @@
 
             class Player {
                 constructor(id, gltf) {
+                    
                     this.id = id;
                     this.model = gltf.scene;
                     this.animations = gltf.animations;
@@ -147,9 +177,16 @@
                     for (const clip of this.animations) {
                         this.actions[clip.name] = this.mixer.clipAction(clip);
                     }
-                    this.health = 100;
                     this.actions['Fire'].setLoop(THREE.LoopOnce, 1);
+                    this.actions['Die'].setLoop(THREE.LoopOnce, 1);
+                    this.actions['Die'].clampWhenFinished = true;
                     this.actions['Fire'].setDuration(0.5);
+                    this.actions['MoveRight'].setDuration(0.33);
+                    this.actions['MoveLeft'].setDuration(0.33);
+                    this.model.updateMatrixWorld(true);
+                    this.baseHealth = 100;
+                    this.health = this.baseHealth;
+
                 }
                 play(name) {
                     if (this.actions[name] && !this.actions[name].isRunning()) {
@@ -172,7 +209,34 @@
                     }
                     return false;
                 }
+
+                hit(meshName, point) {
+                    if (meshName === 'Hat') {
+                        //Hat Fly Off Animation (note in model)
+                    } else if (meshName === 'Neck_1' || meshName === 'Head_1') {
+                        this.health -= this.baseHealth;
+                        this.death();
+                    } else if (meshName === 'Body') {
+                        this.health -= this.baseHealth / 2;
+                        this.death();
+                    } else if (meshName === 'Cylinder013' || meshName === 'Cylinder013_1') { //Gun shot
+                        //nothing happens :)
+                    } else if (this.model.getObjectByName(meshName)) {
+                        this.health -= this.baseHealth / 4;
+                        this.death();
+                    }
+                }
+
+                death() {
+                    if (this.health <= 0) {
+                        this.actions['Die'].play();
+                        if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
+                            ws.send(JSON.stringify({type: 'death'}));
+                        }
+                    }
+                }
                 
+
                 spawnRay(point2) {
                 const point1 = new THREE.Vector3();
                 this.model.getObjectByName('Gun').getWorldPosition(point1);
@@ -270,6 +334,10 @@
                         players[msg.id].spawnRay(new THREE.Vector3().copy(msg.p2));
                 }
 
+                if (msg.type === 'hit' && players[msg.target]) {
+                    players[msg.target].hit(msg.mesh, msg.point);
+                }
+
             };
 
             document.body.addEventListener('click', function () {
@@ -323,8 +391,7 @@
                 requestAnimationFrame(animate); //Keep as first line
                 const delta = Math.min(clock.getDelta(), 0.1);
                 accumulator += delta;
-                
-
+            
                 while (accumulator >= STEP) {
                     accumulator -= STEP;
                     playerMovement(aPressed, dPressed);
@@ -332,16 +399,25 @@
                         fire();
                         fireRequested = false;
                     }
+                    playerCamera.rotation.y = horizontalRotation;
+                    playerCamera.rotation.x = VerticalRotation;
                 }
 
                 for (const p of players) {
-                    if (p) p.mixer.update(delta);
+                    if (p) p.mixer.update(delta);  
                 }
-                playerCamera.rotation.y = horizontalRotation;
-                playerCamera.rotation.x = VerticalRotation;
-                playerCamera.position.set(players[myId].model.position.x-8 * (myId % 2 === 0 ? 1 : -1), 
+                
+                playerCamera.position.set(
+                players[myId].model.position.x-8 * (myId % 2 === 0 ? 1 : -1), 
                 players[myId].model.position.y + 18, 
                 players[myId].model.position.z - 30 * (myId % 2 === 0 ? 1 : -1));
+
+                if (zoom) {
+                    playerCamera.zoom = 2;
+                } else {
+                    playerCamera.zoom = 1;
+                }
+                playerCamera.updateProjectionMatrix();
 
                 renderer.render(scene, playerCamera); //Keep as last line
             }
