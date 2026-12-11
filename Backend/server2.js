@@ -67,14 +67,22 @@ wss.on('connection', (ws) => {
 
     if (parsed.type === 'hit') {
       const out = JSON.stringify({ ...parsed, id });
-      for (const [otherWs] of clients) {
+      for (const [otherId, otherWs] of clients) {
         if (otherWs.readyState === 1) otherWs.send(out);
       }
     }
 
     if (parsed.type === 'loadObstacles') {
-      const out = JSON.stringify({ ...parsed, id });
-      for (const [otherWs] of clients) {
+      const numObstacles = Math.floor(Math.random() * 6) + 5; //At most 10 obstacles
+      const obstaclePositions = [];
+      for (let i = 0; i < numObstacles; i++) {
+        const randomX = (Math.random() * 330)-150; //The same bounds placed on current player movement +- 20 units
+        const randomZ = (Math.random() * 400)-200; //Between -200 and 200 (50 units away from players)
+        obstaclePositions.push({ x: randomX, z: randomZ })
+        
+      }
+      const out = JSON.stringify({ ...parsed, obstaclePositions: obstaclePositions });
+      for (const [otherId, otherWs] of clients) {
         if (otherWs.readyState === 1) otherWs.send(out);
       }
     }

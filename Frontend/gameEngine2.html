@@ -46,6 +46,7 @@
             let deathCamTarget = null;
             let accumulator = 0;
             let players = [];
+            const obstacleList = [];
             let playerCamera;
             const listener = new THREE.AudioListener();
             let myId = null;
@@ -258,7 +259,7 @@
 
                 hit(meshName, point) {
                     if (meshName === 'Hat') {
-                        //Hat Fly Off Animation (note in model)
+                        //Hat Fly Off Animation (not in model)
                     } else if (meshName === 'Neck_1' || meshName === 'Head_1') {
                         this.health -= this.baseHealth;
                         this.death('head');
@@ -351,6 +352,9 @@
             async function loadBoards(coordinateList = [{x: 0, z: 0}]) {
                 const boardFiles = ['board1.glb', 'board2.glb', 'board3.glb', 'board4.glb'];
                 const boardModels = [];
+                for (const file of boardFiles) {
+                    boardModels.push(await gltfLoader.loadAsync('../ImagesAndSounds/BoardModels/' + file));
+                }
                 for (const coord of coordinateList) {
                     const newObstacle = new obstacle(boardModels);
                     scene.add(newObstacle.model);
@@ -382,7 +386,7 @@
                         initX += 10;
                     }
                 }
-                ws.send(JSON.stringify({ type: 'loadObstacles' }));
+                
                 playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,1000);
                 playerCamera.position.set(players[myId].model.position.x - 5, players[myId].model.position.y + 20, players[myId].model.position.z - 5);
                 playerCamera.rotation.order = 'YXZ';
@@ -497,6 +501,7 @@
                         startButton.addEventListener('click', (e) => {
                             e.stopPropagation();
                             ws.send(JSON.stringify({ type: 'start' }));
+                            ws.send(JSON.stringify({ type: 'loadObstacles' }));
                             startButton.remove();
                         });
                         document.body.appendChild(startButton);
@@ -541,6 +546,11 @@
                     players[msg.target].play('Reload');
                 }
 
+                if (msg.type === 'loadObstacles') {
+                    loadBoards(msg.obstaclePositions);
+                }
+
+
             };
 
             document.body.addEventListener('click', function () {
@@ -555,7 +565,7 @@
              let horizontalRotation = 0; // Rotation left and right
             let VerticalRotation = 0; // Rotation up and down
             const maxPitch = Math.PI / 2 - 0.01;
-            let yawRangeDegrees = 30;
+            let yawRangeDegrees = 360;
             let yawLimit = (yawRangeDegrees / 2) * Math.PI / 180;
             let baseYaw = 0;
             document.addEventListener('mousemove', function (event) { // Rotates the camera based on mouse movement while pointer lock is active
