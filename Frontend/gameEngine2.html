@@ -42,6 +42,8 @@
             //Initialize starting world parameters
             const clock = new THREE.Clock();
             const STEP = 1 / 60;
+            let ammo = 6;
+            let deathCamTarget = null;
             let accumulator = 0;
             let players = [];
             let playerCamera;
@@ -113,6 +115,7 @@
 
             document.addEventListener('mousedown', function (event) {
                 if (event.button === 0) {
+                    if (!players[myId].isAlive) return;
                     fireRequested = true;
                 }
                 if (event.button === 2) {
@@ -132,9 +135,12 @@
 
 
             async function fire() {
+                if (!players[myId].isAlive) return;
+                if (ammo <= 0) return;
                 const fire = players[myId].actions['Fire'];
                 if (fire.isRunning()) return;
                 players[myId].play('Fire');
+                ammo--;
                 
                 while (fire.isRunning() && fire.time < 0.5) {
                     await new Promise(requestAnimationFrame);   // wait one frame, then check again
@@ -168,7 +174,7 @@
 
             class Player {
                 constructor(id, gltf) {
-                    
+                    this.isAlive = true;
                     this.id = id;
                     this.model = gltf.scene;
                     this.animations = gltf.animations;
@@ -229,9 +235,13 @@
 
                 death() {
                     if (this.health <= 0) {
+                        this.isAlive = false;
                         this.actions['Die'].play();
                         if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
                             ws.send(JSON.stringify({type: 'death'}));
+                        }
+                        if (this.id === myId) { //Only trigger on local player's death
+                            deathCamTarget = this.model.position.clone().add(new THREE.Vector3(0, 180, 0)); //Position above dead player's body
                         }
                     }
                 }
@@ -351,7 +361,7 @@
             let horizontalRotation = 0; // Rotation left and right
             let VerticalRotation = 0; // Rotation up and down
             const maxPitch = Math.PI / 2 - 0.01;
-            let yawRangeDegrees = 45;
+            let yawRangeDegrees = 30;
             let yawLimit = (yawRangeDegrees / 2) * Math.PI / 180;
             let baseYaw = 0;
             document.addEventListener('mousemove', function (event) { // Rotates the camera based on mouse movement while pointer lock is active
@@ -367,6 +377,7 @@
             //Player Movement
             const MOVE_SPEED = 50;
             function playerMovement(a, d) {
+                if (players[myId].Dead) return;
                 const rightX = Math.sign(Math.cos(horizontalRotation));
                 if (a) {
                     players[myId].model.position.x -= MOVE_SPEED * STEP * rightX;
@@ -399,18 +410,26 @@
                         fire();
                         fireRequested = false;
                     }
-                    playerCamera.rotation.y = horizontalRotation;
-                    playerCamera.rotation.x = VerticalRotation;
                 }
 
                 for (const p of players) {
                     if (p) p.mixer.update(delta);  
                 }
                 
-                playerCamera.position.set(
-                players[myId].model.position.x-8 * (myId % 2 === 0 ? 1 : -1), 
-                players[myId].model.position.y + 18, 
-                players[myId].model.position.z - 30 * (myId % 2 === 0 ? 1 : -1));
+                if (!players[myId].isAlive) { //if player is dead
+                    const t = 1 - Math.exp(-2 * delta);
+                    playerCamera.position.lerp(deathCamTarget, t);
+                    playerCamera.lookAt(players[myId].model.position);
+                } else { //Normal Camera functions when alive
+                    playerCamera.position.set(
+                        players[myId].model.position.x-8 * (myId % 2 === 0 ? 1 : -1), 
+                        players[myId].model.position.y + 18, 
+                        players[myId].model.position.z - 30 * (myId % 2 === 0 ? 1 : -1)
+                    );
+                    playerCamera.rotation.y = horizontalRotation;
+                    playerCamera.rotation.x = VerticalRotation;
+                }
+                
 
                 if (zoom) {
                     playerCamera.zoom = 2;
