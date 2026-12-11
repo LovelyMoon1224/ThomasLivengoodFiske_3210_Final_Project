@@ -386,8 +386,8 @@
                         initX += 10;
                     }
                 }
-                
-                playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,1000);
+                ws.send(JSON.stringify({ type: 'loadObstacles' }));
+                playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,10000);
                 playerCamera.position.set(players[myId].model.position.x - 5, players[myId].model.position.y + 20, players[myId].model.position.z - 5);
                 playerCamera.rotation.order = 'YXZ';
                 if (myId % 2 === 0) {
