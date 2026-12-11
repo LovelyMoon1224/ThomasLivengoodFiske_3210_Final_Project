@@ -109,13 +109,14 @@
                     dPressed = true;
                 }
                 if (event.key === 'r') {
-                    ammo = Math.min(ammo+1, 6);
-                    if (ws.readyState === WebSocket.OPEN) {
-                        ws.send(JSON.stringify({type: 'reload'}));
-                    } 
-                
-                    players[myId].play('Reload');
-                    players[myId].reloadSound.play();
+                    if (ammo < 6) {
+                        ammo++;
+                        if (ws.readyState === WebSocket.OPEN) {
+                            ws.send(JSON.stringify({type: 'reload'}));
+                        } 
+                        players[myId].play('Reload');
+                        players[myId].reloadSound.play();
+                    }
                 }
             });
 
