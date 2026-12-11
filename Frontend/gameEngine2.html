@@ -318,6 +318,17 @@
                 }
             }
 
+            async function loadBoards(coordinateList = [{x: 0, z: 0}]) {
+                const boardFiles = ['board1.glb', 'board2.glb', 'board3.glb', 'board4.glb'];
+                const boardModels = [];
+                for (const coord of coordinateList) {
+                    const newObstacle = new obstacle(boardModels);
+                    scene.add(newObstacle.model);
+                    newObstacle.model.position.set(coord.x, 0, coord.z);
+                    obstacleList.push(newObstacle);
+                }
+            }
+
             async function gameStart(numPlayers) {
                 players = new Array(numPlayers).fill(null);
                 let initX = 0;
@@ -341,18 +352,7 @@
                         initX += 10;
                     }
                 }
-                const boardFiles = ['board1.glb', 'board2.glb', 'board3.glb', 'board4.glb'];
-                const boardModels = [];
-                for (const model of boardFiles) {
-                    boardModels.push(await gltfLoader.loadAsync('../ImagesAndSounds/BoardModels/' + model));
-                }
-
-                const obstacleList = [];
-                for (let i = 0; i < 10; i++) { //i<numObstacles
-                    const newObstacle = new obstacle(boardModels);
-                    scene.add(newObstacle.model);
-                    obstacleList.push(newObstacle);
-                }
+                ws.send(JSON.stringify({ type: 'loadObstacles' }));
                 playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,1000);
                 playerCamera.position.set(players[myId].model.position.x - 5, players[myId].model.position.y + 20, players[myId].model.position.z - 5);
                 playerCamera.rotation.order = 'YXZ';
@@ -383,6 +383,7 @@
                 }
             });
 
+            //Don't load controls until game starts
             document.addEventListener('keyup', function (event) {
                 if (event.key === 'a') {
                     aPressed = false;

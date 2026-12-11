@@ -67,7 +67,14 @@ wss.on('connection', (ws) => {
 
     if (parsed.type === 'hit') {
       const out = JSON.stringify({ ...parsed, id });
-      for (const [otherId, otherWs] of clients) {
+      for (const [otherWs] of clients) {
+        if (otherWs.readyState === 1) otherWs.send(out);
+      }
+    }
+
+    if (parsed.type === 'loadObstacles') {
+      const out = JSON.stringify({ ...parsed, id });
+      for (const [otherWs] of clients) {
         if (otherWs.readyState === 1) otherWs.send(out);
       }
     }
