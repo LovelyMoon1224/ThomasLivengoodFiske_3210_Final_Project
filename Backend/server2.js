@@ -58,6 +58,13 @@ wss.on('connection', (ws) => {
       }
     }
 
+    if (parsed.type === 'reload') {
+      const out = JSON.stringify({ ...parsed, id });
+      for (const [otherId, otherWs] of clients) {
+        if (otherId !== id && otherWs.readyState === 1) otherWs.send(out);
+      }
+    }
+
     if (parsed.type === 'hit') {
       const out = JSON.stringify({ ...parsed, id });
       for (const [otherId, otherWs] of clients) {

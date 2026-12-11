@@ -53,6 +53,7 @@
             const headDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Headshot.mp3');
             const normDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/NormalDeath.mp3');
             const walkSandSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/WalkingSand.mp3');
+            const reloadSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Reload.mp3');
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
             renderer.setSize(window.innerWidth, window.innerHeight);
@@ -109,6 +110,12 @@
                 }
                 if (event.key === 'r') {
                     ammo = Math.min(ammo+1, 6);
+                    if (ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({type: 'reload'}));
+                    } 
+                
+                    players[myId].play('Reload');
+                    players[myId].reloadSound.play();
                 }
             });
 
@@ -144,7 +151,7 @@
 
             async function fire() {
                 if (!players[myId] || !players[myId].isAlive) return;
-                if (ammo <= 0) return;
+                if (ammo <= 0 || players[myId].actions['Reload'].isRunning()) return;
                 const fire = players[myId].actions['Fire'];
                 if (fire.isRunning()) return;
                 players[myId].play('Fire');
@@ -194,9 +201,11 @@
                         this.actions[clip.name] = this.mixer.clipAction(clip);
                     }
                     this.actions['Fire'].setLoop(THREE.LoopOnce, 1);
+                    this.actions['Reload'].setLoop(THREE.LoopOnce, 1);
                     this.actions['Die'].setLoop(THREE.LoopOnce, 1);
                     this.actions['Die'].clampWhenFinished = true;
                     this.actions['Fire'].setDuration(0.5);
+                    this.actions['Reload'].setDuration(3.5);
                     this.actions['MoveRight'].setDuration(0.33);
                     this.actions['MoveLeft'].setDuration(0.33);
                     this.model.updateMatrixWorld(true);
@@ -207,7 +216,7 @@
                     this.gunShot = new THREE.PositionalAudio(listener);
                     this.gunShot.setBuffer(gunShotSound);
                     this.gunShot.setRefDistance(50);
-                    this.model.getObjectByName('Head').add(this.gunShot);
+                    this.model.getObjectByName('Gun').add(this.gunShot);
                     //this.gunShot.setLoop(true);
 
                     this.headDeathSound = new THREE.PositionalAudio(listener);
@@ -227,6 +236,12 @@
                     this.walkSandSound.setRefDistance(50);
                     this.model.getObjectByName('Body').add(this.walkSandSound);
                     this.walkSandSound.setLoop(true);
+
+                    this.reloadSound = new THREE.PositionalAudio(listener);
+                    this.reloadSound.setBuffer(reloadSound);
+                    this.reloadSound.setRefDistance(50);
+                    this.model.getObjectByName('Gun').add(this.reloadSound);
+                    
                 }
                 play(name) {
                     if (this.actions[name] && !this.actions[name].isRunning()) {
@@ -389,6 +404,10 @@
 
                 if (msg.type === 'hit' && players[msg.target]) {
                     players[msg.target].hit(msg.mesh, msg.point);
+                }
+
+                if (msg.type === 'reload' && players[msg.target]) {
+                    players[msg.target].play('Reload');
                 }
 
             };
