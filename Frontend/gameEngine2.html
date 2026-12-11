@@ -47,7 +47,12 @@
             let accumulator = 0;
             let players = [];
             let playerCamera;
+            const listener = new THREE.AudioListener();
             let myId = null;
+            const gunShotSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/FireSoundEffect.mp3');
+            const headDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Headshot.mp3');
+            const normDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/NormalDeath.mp3');
+            const walkSandSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/WalkingSand.mp3');
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
             renderer.setSize(window.innerWidth, window.innerHeight);
@@ -115,7 +120,7 @@
 
             document.addEventListener('mousedown', function (event) {
                 if (event.button === 0) {
-                    if (!players[myId].isAlive) return;
+                    if (!players[myId] || !players[myId].isAlive) return;
                     fireRequested = true;
                 }
                 if (event.button === 2) {
@@ -135,7 +140,7 @@
 
 
             async function fire() {
-                if (!players[myId].isAlive) return;
+                if (!players[myId] || !players[myId].isAlive) return;
                 if (ammo <= 0) return;
                 const fire = players[myId].actions['Fire'];
                 if (fire.isRunning()) return;
@@ -145,8 +150,10 @@
                 while (fire.isRunning() && fire.time < 0.5) {
                     await new Promise(requestAnimationFrame);   // wait one frame, then check again
                 }
-                if (fire.time < 0.5) return;
-                const aimDir = new THREE.Vector3();
+                if (fire.time < 0.5) return; //Actually draw ray and play sounds at the right moment
+                if (players[myId].gunShot.isPlaying) players[myId].gunShot.stop(); //Sound code
+                players[myId].gunShot.play();
+                const aimDir = new THREE.Vector3(); //Bullet tracer code
                 playerCamera.getWorldDirection(aimDir);
                 const point1 = new THREE.Vector3();
                 players[myId].model.getObjectByName('Gun').getWorldPosition(point1);
@@ -193,6 +200,30 @@
                     this.baseHealth = 100;
                     this.health = this.baseHealth;
 
+                    //Sound effects for the player
+                    this.gunShot = new THREE.PositionalAudio(listener);
+                    this.gunShot.setBuffer(gunShotSound);
+                    this.gunShot.setRefDistance(50);
+                    this.model.getObjectByName('Head').add(this.gunShot);
+                    //this.gunShot.setLoop(true);
+
+                    this.headDeathSound = new THREE.PositionalAudio(listener);
+                    this.headDeathSound.setBuffer(headDeathSound);
+                    this.headDeathSound.setRefDistance(50);
+                    this.model.getObjectByName('Head').add(this.headDeathSound);
+                    //this.headDeathSound.setLoop(true);
+
+                    this.normDeathSound = new THREE.PositionalAudio(listener);
+                    this.normDeathSound.setBuffer(normDeathSound);
+                    this.normDeathSound.setRefDistance(50);
+                    this.model.getObjectByName('Body').add(this.normDeathSound);
+                    //this.normDeathSound.setLoop(true);
+
+                    this.walkSandSound = new THREE.PositionalAudio(listener);
+                    this.walkSandSound.setBuffer(walkSandSound);
+                    this.walkSandSound.setRefDistance(50);
+                    this.model.getObjectByName('Body').add(this.walkSandSound);
+                    this.walkSandSound.setLoop(true);
                 }
                 play(name) {
                     if (this.actions[name] && !this.actions[name].isRunning()) {
@@ -221,21 +252,26 @@
                         //Hat Fly Off Animation (note in model)
                     } else if (meshName === 'Neck_1' || meshName === 'Head_1') {
                         this.health -= this.baseHealth;
-                        this.death();
+                        this.death('head');
                     } else if (meshName === 'Body') {
                         this.health -= this.baseHealth / 2;
-                        this.death();
+                        this.death('body');
                     } else if (meshName === 'Cylinder013' || meshName === 'Cylinder013_1') { //Gun shot
                         //nothing happens :)
                     } else if (this.model.getObjectByName(meshName)) {
                         this.health -= this.baseHealth / 4;
-                        this.death();
+                        this.death('limb');
                     }
                 }
 
-                death() {
+                death(deathType) {
                     if (this.health <= 0) {
                         this.isAlive = false;
+                        if (deathType === 'head') {
+                            this.headDeathSound.play();
+                        } else {
+                            this.normDeathSound.play();
+                        }
                         this.actions['Die'].play();
                         if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
                             ws.send(JSON.stringify({type: 'death'}));
@@ -243,7 +279,9 @@
                         if (this.id === myId) { //Only trigger on local player's death
                             deathCamTarget = this.model.position.clone().add(new THREE.Vector3(0, 180, 0)); //Position above dead player's body
                         }
+                    
                     }
+                    
                 }
                 
 
@@ -299,6 +337,7 @@
                     baseYaw = Math.PI;
                 }
                 scene.add(playerCamera);
+                playerCamera.add(listener); //Attatches ears to camera to auto track player movement
                 animate();
                 
             }
@@ -342,6 +381,7 @@
 
                 if (msg.type === 'fire' && players[msg.id]) {
                         players[msg.id].spawnRay(new THREE.Vector3().copy(msg.p2));
+                        players[msg.id].gunShot.play();
                 }
 
                 if (msg.type === 'hit' && players[msg.target]) {
@@ -351,6 +391,7 @@
             };
 
             document.body.addEventListener('click', function () {
+                listener.context.resume();
                 if (document.pointerLockElement !== document.body) {
                     document.body.requestPointerLock();
                 }
@@ -380,10 +421,10 @@
                 if (players[myId].Dead) return;
                 const rightX = Math.sign(Math.cos(horizontalRotation));
                 if (a) {
-                    players[myId].model.position.x -= MOVE_SPEED * STEP * rightX;
+                    players[myId].model.position.x -= MOVE_SPEED * STEP * rightX; 
                     players[myId].play('MoveRight');
                 } else {
-                    players[myId].stop('MoveRight');
+                    players[myId].stop('MoveRight'); 
                 }
                 if (d) {
                     players[myId].model.position.x += MOVE_SPEED * STEP * rightX;
@@ -391,6 +432,13 @@
                 } else {
                     players[myId].stop('MoveLeft');
                 }
+
+                if (a || d) {
+                    if (!players[myId].walkSandSound.isPlaying) players[myId].walkSandSound.play();
+                } else if (players[myId].walkSandSound.isPlaying) {
+                    players[myId].walkSandSound.pause();
+                }  
+
                 if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
                     ws.send(JSON.stringify({ type: 'pos', x: players[myId].model.position.x, a: aPressed, d: dPressed }));
                 }
