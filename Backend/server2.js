@@ -73,7 +73,7 @@ wss.on('connection', (ws) => {
     }
 
     if (parsed.type === 'loadObstacles') {
-      const numObstacles = Math.floor(Math.random() * 6) + 5; //At most 10 obstacles
+      const numObstacles = Math.floor(Math.random() * 6) + 10; //At most 15 obstacles at least 10
       const obstaclePositions = [];
       for (let i = 0; i < numObstacles; i++) {
         const randomX = (Math.random() * 330)-150; //The same bounds placed on current player movement +- 20 units

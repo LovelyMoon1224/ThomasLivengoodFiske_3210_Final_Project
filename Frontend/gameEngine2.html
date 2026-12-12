@@ -56,6 +56,8 @@
             const walkSandSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/WalkingSand.mp3');
             const reloadSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Reload.mp3');
             const clockSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/clock.mp3');
+            const breakSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Break.mp3');
+            const hitSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/hit.mp3');
 
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
@@ -164,11 +166,16 @@
                     ws.send(JSON.stringify({ type: 'fire', p2:point2 }));
                 }
                 const raycaster = new THREE.Raycaster(point1, point2.clone().sub(point1).normalize(), 0, 550);
+                scene.updateMatrixWorld(true);
+                const hits = raycaster.intersectObjects(scene.children, true)
+                    .filter(h => !players[myId].model.getObjectById(h.object.id))
+                    .filter(h => h.object.name !== 'tracer');
+                if (hits.length > 0 && obstacleList.some(o => o.model === hits[0].object)) {
+                    //Function hits[0].point
+                    console.log('hit obstacle');
+                }
                 for (const p of players) {
                     if (!p || p.id === myId) continue;
-                    p.model.updateMatrixWorld(true);
-                    //const hits = raycaster.intersectObject(p.model, true);
-                    const hits = raycaster.intersectObjects(scene.children, true).filter(h => !players[myId].model.getObjectById(h.object.id)).filter(h => h.object.name !== 'tracer');;
                     console.log(hits.map(h => h.object.name || h.object.type));
                     if (hits.length > 0 && ws.readyState === WebSocket.OPEN && p.model.getObjectById(hits[0].object.id)) {
                         console.log('hit player', p.id, hits[0].object.name);
@@ -207,32 +214,38 @@
                     //Sound effects for the player
                     this.gunShot = new THREE.PositionalAudio(listener);
                     this.gunShot.setBuffer(gunShotSound);
-                    this.gunShot.setRefDistance(50);
+                    this.gunShot.setRefDistance(500);
                     this.model.getObjectByName('Gun').add(this.gunShot);
                     //this.gunShot.setLoop(true);
 
                     this.headDeathSound = new THREE.PositionalAudio(listener);
                     this.headDeathSound.setBuffer(headDeathSound);
-                    this.headDeathSound.setRefDistance(50);
+                    this.headDeathSound.setRefDistance(500);
                     this.model.getObjectByName('Head').add(this.headDeathSound);
                     //this.headDeathSound.setLoop(true);
 
                     this.normDeathSound = new THREE.PositionalAudio(listener);
                     this.normDeathSound.setBuffer(normDeathSound);
-                    this.normDeathSound.setRefDistance(50);
+                    this.normDeathSound.setRefDistance(500);
                     this.model.getObjectByName('Body').add(this.normDeathSound);
                     //this.normDeathSound.setLoop(true);
 
                     this.walkSandSound = new THREE.PositionalAudio(listener);
                     this.walkSandSound.setBuffer(walkSandSound);
-                    this.walkSandSound.setRefDistance(50);
+                    this.walkSandSound.setRefDistance(500);
                     this.model.getObjectByName('Body').add(this.walkSandSound);
                     this.walkSandSound.setLoop(true);
 
                     this.reloadSound = new THREE.PositionalAudio(listener);
                     this.reloadSound.setBuffer(reloadSound);
-                    this.reloadSound.setRefDistance(50);
+                    this.reloadSound.setRefDistance(500);
                     this.model.getObjectByName('Gun').add(this.reloadSound);
+
+                    this.hitSound = new THREE.PositionalAudio(listener);
+                    this.hitSound.setBuffer(hitSound);
+                    this.hitSound.setRefDistance(500);
+                    this.model.getObjectByName('Body').add(this.hitSound);
+                    
                     
                 }
                 play(name) {
@@ -261,16 +274,19 @@
                     if (meshName === 'Hat') {
                         //Hat Fly Off Animation (not in model)
                     } else if (meshName === 'Neck_1' || meshName === 'Head_1') {
+                        if (this.isAlive) this.hitSound.play();
                         this.health -= this.baseHealth;
-                        this.death('head');
+                        if (this.isAlive) this.death('head');
                     } else if (meshName === 'Body') {
+                        if (this.isAlive) this.hitSound.play();
                         this.health -= this.baseHealth / 2;
-                        this.death('body');
+                        if (this.isAlive) this.death('body');
                     } else if (meshName === 'Cylinder013' || meshName === 'Cylinder013_1') { //Gun shot
                         //nothing happens :)
                     } else if (this.model.getObjectByName(meshName)) {
+                        if (this.isAlive) this.hitSound.play();
                         this.health -= this.baseHealth / 4;
-                        this.death('limb');
+                        if (this.isAlive) this.death('limb');
                     }
                 }
 
@@ -283,11 +299,13 @@
                             this.normDeathSound.play();
                         }
                         this.actions['Die'].play();
-                        if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
-                            ws.send(JSON.stringify({type: 'death'}));
-                        }
+                        
                         if (this.id === myId) { //Only trigger on local player's death
                             deathCamTarget = this.model.position.clone().add(new THREE.Vector3(0, 180, 0)); //Position above dead player's body
+                            if (ws.readyState === WebSocket.OPEN) {
+                                ws.send(JSON.stringify({type: 'death'}));
+                            }
+                            if (this.walkSandSound.isPlaying) this.walkSandSound.pause();
                         }
                     
                     }
@@ -344,9 +362,17 @@
                     this.model = combined;
 
                     this.breakSound = new THREE.PositionalAudio(listener);
-                    this.breakSound.setBuffer(gunShotSound);
-                    this.breakSound.setRefDistance(50);
+                    this.breakSound.setBuffer(breakSound);
+                    this.breakSound.setRefDistance(500);
                     this.model.add(this.breakSound);
+                }
+                break() {
+                    this.breakSound.play();
+                    scene.remove(this.model);
+                    const index = obstacleList.indexOf(this);
+                    if (index !== -1) {
+                        obstacleList.splice(index, 1);
+                    }
                 }
             }
 
@@ -387,7 +413,6 @@
                         initX += 10;
                     }
                 }
-                ws.send(JSON.stringify({ type: 'loadObstacles' }));
                 playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,10000);
                 playerCamera.position.set(players[myId].model.position.x - 5, players[myId].model.position.y + 20, players[myId].model.position.z - 5);
                 playerCamera.rotation.order = 'YXZ';
@@ -486,6 +511,11 @@
                 houses4.scene.scale.set(7, 7, 7);
             }
 
+            const clockAudio = new THREE.Audio(listener);
+            clockAudio.setBuffer(clockSound);
+            clockAudio.setVolume(3);
+            let clockPlayed = false;
+
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
 
@@ -510,10 +540,7 @@
                 }
 
                 
-                const clockAudio = new THREE.Audio(listener);
-                clockAudio.setBuffer(clockSound);
-                clockAudio.setVolume(3);
-                let clockPlayed = false;
+                
 
                 if (msg.type === 'gameStart') {
                     gameStart(msg.numPlayers);
@@ -543,8 +570,8 @@
                     players[msg.target].hit(msg.mesh, msg.point);
                 }
 
-                if (msg.type === 'reload' && players[msg.target]) {
-                    players[msg.target].play('Reload');
+                if (msg.type === 'reload' && players[msg.id]) {
+                    players[msg.id].play('Reload');
                 }
 
                 if (msg.type === 'loadObstacles') {
@@ -608,7 +635,7 @@
                     players[myId].walkSandSound.pause();
                 }  
 
-                if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
+                if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'pos', x: players[myId].model.position.x, a: aPressed, d: dPressed }));
                 }
             }
