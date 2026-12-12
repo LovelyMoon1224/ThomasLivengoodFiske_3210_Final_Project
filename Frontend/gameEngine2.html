@@ -71,6 +71,7 @@
             const breakSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Break.mp3');
             const hitSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/hit.mp3');
             const woodHitGround = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/woodHitGround.mp3');
+            const bulletHitSand = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/bulletHitSand.mp3');
             const gltfLoader = new THREE.GLTFLoader();
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
@@ -173,6 +174,11 @@
                 const hits = raycaster.intersectObjects(scene.children, true)
                     .filter(h => !players[myId].model.getObjectById(h.object.id))
                     .filter(h => h.object.name !== 'tracer');
+                if (hits.length > 0 && hits[0].object === terrainGeometry) {
+                    if (ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ type: 'bulletHitSand', point: hits[0].point}));
+                    }
+                }
                 if (hits.length > 0) {
                     const o = obstacleList.find(o => o.pieces.includes(hits[0].object));
                     if (o && ws.readyState === WebSocket.OPEN) {
@@ -608,6 +614,19 @@
                     if (o) o.break(msg.forces);
                 }
 
+                if (msg.type === 'bulletHitSand') {
+                    const bulletSand = new THREE.PositionalAudio(listener);
+                    bulletSand.setBuffer(bulletHitSand);
+                    bulletSand.setRefDistance(50);
+                    bulletSand.position.set(msg.point.x, msg.point.y, msg.point.z);
+                    bulletSand.play();
+                    bulletSand.onEnded = function () {
+                        this.isPlaying = false;
+                        scene.remove(this);
+                    };
+                    scene.add(bulletSand);
+                    bulletSand.play();
+                }
             };
 
             
@@ -617,7 +636,7 @@
              let horizontalRotation = 0; // Rotation left and right
             let VerticalRotation = 0; // Rotation up and down
             const maxPitch = Math.PI / 2 - 0.01;
-            let yawRangeDegrees = 360;
+            let yawRangeDegrees = 30; //Gameplay set to 30. Testing set to 360
             let yawLimit = (yawRangeDegrees / 2) * Math.PI / 180;
             let baseYaw = 0;
             document.addEventListener('mousemove', function (event) { // Rotates the camera based on mouse movement while pointer lock is active

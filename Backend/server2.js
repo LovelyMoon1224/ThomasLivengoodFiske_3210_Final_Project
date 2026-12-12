@@ -59,6 +59,13 @@ wss.on('connection', (ws) => {
       }
     }
 
+    if (parsed.type === 'bulletHitSand') {
+      const out = JSON.stringify({ ...parsed });
+      for (const [, otherWs] of clients) {
+        if (otherWs.readyState === 1) otherWs.send(out);
+      }
+    }
+
     if (parsed.type === 'loadObstacles') {
       const numObstacles = Math.floor(Math.random() * 6) + 10; //At most 15 obstacles at least 10
       const obstaclePositions = [];
