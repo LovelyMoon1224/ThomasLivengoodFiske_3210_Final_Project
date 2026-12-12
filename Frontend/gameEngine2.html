@@ -53,7 +53,7 @@
             const goalQuat = new THREE.Quaternion();
             const upVec = new THREE.Vector3(0,1,0);
             const downVec = new THREE.Vector3(0,-1,0);
-            const LAY_FLAT_SPEED = 40;
+            const layFlatSpeed = 40;
             const pieceBox = new THREE.Box3();
             function addBuildingBoxes(building, scale) {
                 building.updateMatrixWorld(true);
@@ -141,7 +141,7 @@
             terrainGeometry.rotation.x = -Math.PI / 2;
             terrainGeometry.receiveShadow = true;
             scene.add(terrainGeometry);
-            const ws = new WebSocket('ws://192.168.1.173:8080'); // Needs to be ipv4 for host computer
+            const ws = new WebSocket('ws://10.1.210.214:8080'); // Needs to be ipv4 for host computer
             const testCamera = new THREE.PerspectiveCamera(
                 35,
                 window.innerWidth / window.innerHeight,
@@ -586,10 +586,7 @@
 
             }
 
-            const clockAudio = new THREE.Audio(listener);
-            clockAudio.setBuffer(clockSound);
-            clockAudio.setVolume(3);
-            let clockPlayed = false;
+            
 
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
@@ -617,10 +614,6 @@
             
                 if (msg.type === 'gameStart') {
                     gameStart(msg.numPlayers);
-                    if (!clockPlayed) {
-                        clockPlayed = true;
-                        clockAudio.play();
-                    }
                 }
 
                 if (msg.type === 'anim' && players[msg.id]) {
@@ -692,24 +685,24 @@
                 });
 
             //Player Movement
-            const MOVE_SPEED = 50;
-            const STREET_MIN_X = -170; 
-            const STREET_MAX_X = 200;  
+            const moveSpeed = 50;
+            const streetMinX = -170; 
+            const streetMaxX = 200;  
 
             function playerMovement(a, d) {
                 if (!players[myId].isAlive) return;
                 const rightX = Math.sign(Math.cos(horizontalRotation));
                 if (a) {
-                    players[myId].model.position.x -= MOVE_SPEED * step * rightX; 
+                    players[myId].model.position.x -= moveSpeed * step * rightX; 
                     players[myId].play('MoveRight');
-                    players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, STREET_MIN_X, STREET_MAX_X);
+                    players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, streetMinX, streetMaxX);
                 } else {
                     players[myId].stop('MoveRight'); 
                 }
                 if (d) {
-                    players[myId].model.position.x += MOVE_SPEED * step * rightX;
+                    players[myId].model.position.x += moveSpeed * step * rightX;
                     players[myId].play('MoveLeft');
-                    players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, STREET_MIN_X, STREET_MAX_X);
+                    players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, streetMinX, streetMaxX);
                 } else {
                     players[myId].stop('MoveLeft');
                 }
@@ -744,20 +737,20 @@
                     for (const obj of physicsObjects) {
                         const previousPosition = obj.mesh.position.clone();
                         const previousQuaternion = obj.mesh.quaternion.clone();
-                        const movement = obj.velocity.clone().multiplyScalar(STEP);
+                        const movement = obj.velocity.clone().multiplyScalar(step);
                         const substeps = Math.max(1, Math.ceil(movement.length() / 2));
                         obj.velocity.multiplyScalar(0.99);
                         for (let i = 0; i < substeps; i++) {
                             obj.mesh.position.addScaledVector(movement, 1 / substeps);
                             if (obj.rotating === true) {
-                                obj.mesh.rotation.x += obj.spinDirection.x * STEP * spinSpeed / substeps;
-                                obj.mesh.rotation.y += obj.spinDirection.y * STEP * spinSpeed / substeps;
-                                obj.mesh.rotation.z += obj.spinDirection.z * STEP * spinSpeed / substeps;
+                                obj.mesh.rotation.x += obj.spinDirection.x * step * spinSpeed / substeps;
+                                obj.mesh.rotation.y += obj.spinDirection.y * step * spinSpeed / substeps;
+                                obj.mesh.rotation.z += obj.spinDirection.z * step * spinSpeed / substeps;
                             } else {
                                 thinAxis.set(0,0,1).applyQuaternion(obj.mesh.quaternion);
                                 goalQuat.setFromUnitVectors(thinAxis, thinAxis.y >= 0 ? upVec : downVec);
                                 goalQuat.multiply(obj.mesh.quaternion);
-                                obj.mesh.quaternion.rotateTowards(goalQuat, STEP * LAY_FLAT_SPEED / substeps);
+                                obj.mesh.quaternion.rotateTowards(goalQuat, step * layFlatSpeed / substeps);
                             }
 
                             pieceBox.setFromObject(obj.mesh);
@@ -791,14 +784,18 @@
                     if (sun.position.z > -600) {
                         //Light Movement
                         sun.position.y += (rising ? 43.8866 : -43.8866) * step; //Move from 50 to 4000 then back down
-                        if (sun.position.y >= 4000) rising = false;
+                        if (sun.position.y >= 4000) {
+                            const clockAudio = new THREE.Audio(listener);
+                            clockAudio.setBuffer(clockSound);
+                            clockAudio.setVolume(3);
+                            clockAudio.play();
+                            rising = false;
+                        }
                         sun.position.z -= 6.666 * step; //moves from 600 to -600 over 3 minutes
                         
-
                         //Mesh Movement
                         sunMesh.position.y += (rising ? 43.8866 : -43.8866) * step; //Move from 50 to 4000 then back down
-                        if (sunMesh.position.y >= 4000) rising = false;
-                        sunMesh.position.z -= 22.222 * step; //moves from 4000 to -4000 over 3 minutes
+                        sunMesh.position.z -= 44.444 * step; //moves from 4000 to -4000 over 3 minutes
                         
 
                     }
