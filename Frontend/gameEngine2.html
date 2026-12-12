@@ -47,9 +47,21 @@
             let accumulator = 0;
             let players = [];
             const obstacleList = [];
+            const physicsObjects = [];
+            const thinAxis = new THREE.Vector3();
+            const goalQuat = new THREE.Quaternion();
+            const upVec = new THREE.Vector3(0,1,0);
+            const downVec = new THREE.Vector3(0,-1,0);
+            const LAY_FLAT_SPEED = 40;
+            const pieceBox = new THREE.Box3();
             let playerCamera;
             const listener = new THREE.AudioListener();
             let myId = null;
+            let aPressed = false;
+            let dPressed = false;
+            let fireRequested = false;
+            let zoom = false;
+            let spinSpeed = 10;
             const gunShotSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/FireSoundEffect.mp3');
             const headDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Headshot.mp3');
             const normDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/NormalDeath.mp3');
@@ -58,7 +70,8 @@
             const clockSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/clock.mp3');
             const breakSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Break.mp3');
             const hitSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/hit.mp3');
-
+            const woodHitGround = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/woodHitGround.mp3');
+            const gltfLoader = new THREE.GLTFLoader();
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
             renderer.setSize(window.innerWidth, window.innerHeight);
@@ -108,9 +121,6 @@
             testCamera.position.set(0, 100, 0);
             testCamera.lookAt(new THREE.Vector3(0, 0, 0));
             scene.add(testCamera);
-
-
-
             //skybox
             const skyboxGeo = new THREE.BoxGeometry(9000,9000,9000);
             const skyboxloader = new THREE.TextureLoader();
@@ -124,17 +134,9 @@
                 ];
                     
             const skybox = new THREE.Mesh(skyboxGeo, matArray);
-            //skybox.position.set(0, 0, 0);
-
             scene.add(skybox);
-
-         
-            //Player input handling
-            let aPressed = false;
-            let dPressed = false;
-            let fireRequested = false;
-            let zoom = false;
-
+            
+            //board randomization
             function shuffle(arr) {
                 for (let i = arr.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
@@ -143,6 +145,7 @@
                 return arr;
             }
 
+            
             async function fire() {
                 if (!players[myId] || !players[myId].isAlive) return;
                 if (ammo <= 0 || players[myId].actions['Reload'].isRunning()) return;
@@ -171,9 +174,9 @@
                     .filter(h => !players[myId].model.getObjectById(h.object.id))
                     .filter(h => h.object.name !== 'tracer');
                 if (hits.length > 0) {
-                    const o = obstacleList.find(o => o.model === hits[0].object);
+                    const o = obstacleList.find(o => o.pieces.includes(hits[0].object));
                     if (o && ws.readyState === WebSocket.OPEN) {
-                        ws.send(JSON.stringify({ type: 'obstacleBreaks', obstacleId: o.id }));
+                        ws.send(JSON.stringify({ type: 'obstacleBreaks', obstacleId: o.id, pieceCount: o.pieces.length }));
                     }
                     //Function hits[0].point
                     console.log('hit obstacle');
@@ -190,7 +193,7 @@
             }
 
             //Player Model Loader
-            const gltfLoader = new THREE.GLTFLoader();
+            
 
             class Player {
                 constructor(id, gltf) {
@@ -350,30 +353,42 @@
                         model.scale.set(10,3,1);
                         model.position.x = i * 5; //Separates the models apart.
                     });
-                    const geometries = [];
+                    this.model = new THREE.Group();
+                    this.pieces = [];
+                    const woodMaterial = new THREE.MeshStandardMaterial({ map: woodTexture });
+                    const center = new THREE.Vector3();
                     for (const model of this.models) {
                         model.updateMatrixWorld(true);
                         model.traverse((child) => {
                             if (child.isMesh) {
                                 const geo = child.geometry.clone();
                                 geo.applyMatrix4(child.matrixWorld);
-                                geometries.push(geo);  
+                                geo.computeBoundingBox();
+                                geo.boundingBox.getCenter(center);
+                                geo.translate(-center.x, -center.y, -center.z);
+                                const piece = new THREE.Mesh(geo, woodMaterial);
+                                piece.position.copy(center);
+                                this.model.add(piece);
+                                this.pieces.push(piece);
                             }
-                        });
+                        })
                     }
-                    const mergedGeometry = THREE.BufferGeometryUtils.mergeBufferGeometries(geometries);
-                    const woodMaterial = new THREE.MeshStandardMaterial({ map: woodTexture });
-                    const combined = new THREE.Mesh(mergedGeometry, woodMaterial);
-                    this.model = combined;
 
                     this.breakSound = new THREE.PositionalAudio(listener);
                     this.breakSound.setBuffer(breakSound);
                     this.breakSound.setRefDistance(500);
                     this.model.add(this.breakSound);
                 }
-                break() {
+                break(randomForces) {
                     this.breakSound.play();
-                    scene.remove(this.model);
+                    //scene.remove(this.model);
+                    for (let i = 0; i < this.pieces.length; i++) {
+                        const piece = this.pieces[i];
+                        const force = new THREE.Vector3(randomForces[i].randomVelocity.x, randomForces[i].randomVelocity.y, randomForces[i].randomVelocity.z);
+                        const spin = new THREE.Vector3(randomForces[i].spinDirection.x, randomForces[i].spinDirection.y, randomForces[i].spinDirection.z);
+                        physicsObjects.push({ mesh: piece, velocity: force,spinDirection: spin, gravity: 1, rotating: true });
+                        
+                    }
                     const index = obstacleList.indexOf(this);
                     if (index !== -1) {
                         obstacleList.splice(index, 1);
@@ -476,6 +491,13 @@
                 }
             });
 
+            document.body.addEventListener('click', function () {
+                listener.context.resume();
+                if (document.pointerLockElement !== document.body) {
+                    document.body.requestPointerLock();
+                }
+            });
+
                 
                 //town environment
                 const townLoader = new THREE.GLTFLoader();
@@ -544,15 +566,13 @@
                     }
                 }
 
-                
-                
-
+            
                 if (msg.type === 'gameStart') {
                     gameStart(msg.numPlayers);
                     if (!clockPlayed) {
-                    clockPlayed = true;
-                    clockAudio.play();
-    }
+                        clockPlayed = true;
+                        clockAudio.play();
+                    }
                 }
 
                 if (msg.type === 'anim' && players[msg.id]) {
@@ -585,17 +605,12 @@
 
                 if (msg.type === 'obstacleBreaks') {
                     const o = obstacleList.find(o => o.id === msg.obstacleId);
-                    if (o) o.break();
+                    if (o) o.break(msg.forces);
                 }
 
             };
 
-            document.body.addEventListener('click', function () {
-                listener.context.resume();
-                if (document.pointerLockElement !== document.body) {
-                    document.body.requestPointerLock();
-                }
-            });
+            
 
             //Mouse Controls
             let mouseSensitivity = 0.005;
@@ -663,6 +678,36 @@
                     if (fireRequested) {
                         fire();
                         fireRequested = false;
+                    }
+                    for (const obj of physicsObjects) {
+                        obj.mesh.position.addScaledVector(obj.velocity, STEP);
+                        obj.velocity.multiplyScalar(0.99);
+                        if (obj.rotating === true) {
+                            obj.mesh.rotation.x += obj.spinDirection.x * STEP * spinSpeed;
+                            obj.mesh.rotation.y += obj.spinDirection.y * STEP * spinSpeed;
+                            obj.mesh.rotation.z += obj.spinDirection.z * STEP * spinSpeed;
+                        }
+
+                        if (obj.rotating === false) {
+                            thinAxis.set(0,0,1).applyQuaternion(obj.mesh.quaternion);
+                            goalQuat.setFromUnitVectors(thinAxis, thinAxis.y >= 0 ? upVec : downVec);
+                            goalQuat.multiply(obj.mesh.quaternion);
+                            obj.mesh.quaternion.rotateTowards(goalQuat, STEP * LAY_FLAT_SPEED);
+                        }
+
+                        pieceBox.setFromObject(obj.mesh);            
+                        if (pieceBox.min.y > 0) {
+                            obj.mesh.position.y = Math.max(obj.mesh.position.y - obj.gravity, obj.mesh.position.y - pieceBox.min.y);
+                            obj.gravity *=1.001;
+                        } else if (obj.rotating === true) {
+                            obj.rotating = false;
+                            const landSound = new THREE.PositionalAudio(listener);
+                            landSound.setBuffer(woodHitGround);
+                            landSound.setRefDistance(50);
+                            obj.mesh.add(landSound);
+                            landSound.play();
+                        }
+                        
                     }
                 }
 

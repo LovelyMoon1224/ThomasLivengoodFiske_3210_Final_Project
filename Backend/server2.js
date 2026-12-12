@@ -75,7 +75,19 @@ wss.on('connection', (ws) => {
     }
 
     if (parsed.type === 'obstacleBreaks') {
-      const out = JSON.stringify({ ...parsed});
+      const forces = [];
+      for (let i = 0; i < parsed.pieceCount; i++) {
+        const randomVelocity = new THREE.Vector3(
+          (Math.random() * 330)-150,
+          Math.random()*300,
+          (Math.random() * 400)-200);
+        const spinDirection = new THREE.Vector3(
+          Math.random()* Math.sign(randomVelocity.x),
+          Math.random(),
+          Math.random()* Math.sign(randomVelocity.z));
+        forces.push({randomVelocity,spinDirection});
+      }
+      const out = JSON.stringify({ ...parsed, forces: forces });
       for (const [, otherWs] of clients) {
         if (otherWs.readyState === 1) otherWs.send(out);
       }
