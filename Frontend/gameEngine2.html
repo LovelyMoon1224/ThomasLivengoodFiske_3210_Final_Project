@@ -77,6 +77,7 @@
             let fireRequested = false;
             let zoom = false;
             let spinSpeed = 10;
+            const envIntensity = 0.25
             const gunShotSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/FireSoundEffect.mp3');
             const headDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Headshot.mp3');
             const normDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/NormalDeath.mp3');
@@ -99,22 +100,22 @@
 
 
             //the sun
-            const sunMat = new THREE.MeshBasicMaterial({ color: 0xffdd77 });
+            const sunMat = new THREE.MeshBasicMaterial({ color: 0xe8970c });
             const sunGeo = new THREE.SphereGeometry(120, 32, 32);
             const sunMesh = new THREE.Mesh(sunGeo, sunMat);
             sunMesh.position.set(0, 4000, 0);
             scene.add(sunMesh);
 
-            const sun = new THREE.DirectionalLight(0xffffff, 1.0);
-            sun.position.set(100, 4000, 100);   // the direction it shines FROM, toward the origin
+            const sun = new THREE.DirectionalLight(0xe8970c, 1.0);
+            sun.position.set(0, 50, 600);   // the direction it shines FROM, toward the origin movebetween Y=50 Z+600 to -600
             sun.castShadow = true;
             sun.shadow.mapSize.set(4096, 4096);
             sun.shadow.camera.left = -450;
             sun.shadow.camera.right = 450;
             sun.shadow.camera.top = 450;
             sun.shadow.camera.bottom = -450;
-            sun.shadow.camera.near = 3000;
-            sun.shadow.camera.far = 5000;
+            sun.shadow.camera.near = sun.position.length() - 800;
+            sun.shadow.camera.far = sun.position.length() + 800;
             sun.shadow.camera.updateProjectionMatrix();
             scene.add(sun);
 
@@ -132,7 +133,7 @@
             sand.anisotropy = renderer.capabilities.getMaxAnisotropy();
             const terrainGeometry = new THREE.Mesh(
                 new THREE.PlaneGeometry(5000, 5000),
-                new THREE.MeshStandardMaterial({ map: sand, envMapIntensity: 0.03 })
+                new THREE.MeshStandardMaterial({ map: sand,  })//envMapIntensity: 0.3
             );
             terrainGeometry.rotation.x = -Math.PI / 2;
             terrainGeometry.receiveShadow = true;
@@ -246,7 +247,7 @@
                     this.actions['MoveRight'].setDuration(0.33);
                     this.actions['MoveLeft'].setDuration(0.33);
                     this.model.updateMatrixWorld(true);
-                    this.model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+                    this.model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity; } });
                     this.baseHealth = 100;
                     this.health = this.baseHealth;
 
@@ -405,7 +406,7 @@
                             }
                         })
                     }
-                    this.model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+                    this.model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity; } });
                     this.breakSound = new THREE.PositionalAudio(listener);
                     this.breakSound.setBuffer(breakSound);
                     this.breakSound.setRefDistance(500);
@@ -538,35 +539,35 @@
                 saloon.scene.position.set(230, 0, 0);
                 saloon.scene.rotation.set(0, Math.PI/2, 0);
                 saloon.scene.scale.set(10, 10, 10);
-                saloon.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+                saloon.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
 
                 const townhall = await townLoader.loadAsync('../ImagesAndSounds/townhall.glb');
                 scene.add(townhall.scene);
                 townhall.scene.position.set(-295, 0, 0);
                 townhall.scene.rotation.set(0, 0, 0);
                 townhall.scene.scale.set(10, 10, 10);
-                townhall.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+                townhall.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
 
                 const houses1 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
                 scene.add(houses1.scene);
                 houses1.scene.position.set(-240, 0, -300);
                 houses1.scene.rotation.set(0, 0, 0);
                 houses1.scene.scale.set(7, 7, 7);
-                houses1.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+                houses1.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
 
                 const houses2 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
                 scene.add(houses2.scene);
                 houses2.scene.position.set(-240, 0, 300);
                 houses2.scene.rotation.set(0, 0, 0);
                 houses2.scene.scale.set(7, 7, 7);
-                houses2.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+                houses2.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
                 
                 const houses3 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
                 scene.add(houses3.scene);
                 houses3.scene.position.set(310, 0, -400);
                 houses3.scene.rotation.set(0, Math.PI, 0);
                 houses3.scene.scale.set(7, 7, 7);
-                houses3.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+                houses3.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
 
                 const houses4 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
                 scene.add(houses4.scene);
