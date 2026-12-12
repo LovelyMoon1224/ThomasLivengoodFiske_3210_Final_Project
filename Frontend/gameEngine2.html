@@ -48,12 +48,27 @@
             let players = [];
             const obstacleList = [];
             const physicsObjects = [];
+            const buildingBoxes = [];
             const thinAxis = new THREE.Vector3();
             const goalQuat = new THREE.Quaternion();
             const upVec = new THREE.Vector3(0,1,0);
             const downVec = new THREE.Vector3(0,-1,0);
             const LAY_FLAT_SPEED = 40;
             const pieceBox = new THREE.Box3();
+            function addBuildingBoxes(building, scale) {
+                building.updateMatrixWorld(true);
+                building.traverse((part) => {
+
+                    if (!part.isMesh) return;
+                     
+                        const box = new THREE.Box3().setFromObject(part);
+                        const center = box.getCenter(new THREE.Vector3());
+                        const size = box.getSize(new THREE.Vector3()).multiplyScalar(scale);
+                        box.setFromCenterAndSize(center, size);
+                        if (!box.isEmpty()) buildingBoxes.push(box);
+                    
+                });
+            }
             let playerCamera;
             const listener = new THREE.AudioListener();
             let myId = null;
@@ -122,7 +137,7 @@
             terrainGeometry.rotation.x = -Math.PI / 2;
             terrainGeometry.receiveShadow = true;
             scene.add(terrainGeometry);
-            const ws = new WebSocket('ws://10.1.210.214:8080'); // Needs to be ipv4 for host computer
+            const ws = new WebSocket('ws://192.168.1.173:8080'); // Needs to be ipv4 for host computer
             const testCamera = new THREE.PerspectiveCamera(
                 35,
                 window.innerWidth / window.innerHeight,
@@ -559,6 +574,14 @@
                 houses4.scene.rotation.set(0, Math.PI, 0);
                 houses4.scene.scale.set(7, 7, 7);
                 houses4.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+
+                addBuildingBoxes(saloon.scene, 0.8);
+                addBuildingBoxes(townhall.scene, 1);
+                addBuildingBoxes(houses1.scene, 1);
+                addBuildingBoxes(houses2.scene, 1);
+                addBuildingBoxes(houses3.scene, 1);
+                addBuildingBoxes(houses4.scene, 1);
+
             }
 
             const clockAudio = new THREE.Audio(listener);
@@ -716,25 +739,40 @@
                         fireRequested = false;
                     }
                     for (const obj of physicsObjects) {
-                        obj.mesh.position.addScaledVector(obj.velocity, STEP);
+                        const previousPosition = obj.mesh.position.clone();
+                        const previousQuaternion = obj.mesh.quaternion.clone();
+                        const movement = obj.velocity.clone().multiplyScalar(STEP);
+                        const substeps = Math.max(1, Math.ceil(movement.length() / 2));
                         obj.velocity.multiplyScalar(0.99);
-                        if (obj.rotating === true) {
-                            obj.mesh.rotation.x += obj.spinDirection.x * STEP * spinSpeed;
-                            obj.mesh.rotation.y += obj.spinDirection.y * STEP * spinSpeed;
-                            obj.mesh.rotation.z += obj.spinDirection.z * STEP * spinSpeed;
+                        for (let i = 0; i < substeps; i++) {
+                            obj.mesh.position.addScaledVector(movement, 1 / substeps);
+                            if (obj.rotating === true) {
+                                obj.mesh.rotation.x += obj.spinDirection.x * STEP * spinSpeed / substeps;
+                                obj.mesh.rotation.y += obj.spinDirection.y * STEP * spinSpeed / substeps;
+                                obj.mesh.rotation.z += obj.spinDirection.z * STEP * spinSpeed / substeps;
+                            } else {
+                                thinAxis.set(0,0,1).applyQuaternion(obj.mesh.quaternion);
+                                goalQuat.setFromUnitVectors(thinAxis, thinAxis.y >= 0 ? upVec : downVec);
+                                goalQuat.multiply(obj.mesh.quaternion);
+                                obj.mesh.quaternion.rotateTowards(goalQuat, STEP * LAY_FLAT_SPEED / substeps);
+                            }
+
+                            pieceBox.setFromObject(obj.mesh);
+                            if (buildingBoxes.some((box) => pieceBox.intersectsBox(box))) {
+                                obj.mesh.position.copy(previousPosition);
+                                obj.mesh.quaternion.copy(previousQuaternion);
+                                obj.velocity.x *= -1;
+                                obj.velocity.z *= -1;
+
+                                //obj.spinDirection.set(0, 0, 0);
+                                break;
+                            }
                         }
 
-                        if (obj.rotating === false) {
-                            thinAxis.set(0,0,1).applyQuaternion(obj.mesh.quaternion);
-                            goalQuat.setFromUnitVectors(thinAxis, thinAxis.y >= 0 ? upVec : downVec);
-                            goalQuat.multiply(obj.mesh.quaternion);
-                            obj.mesh.quaternion.rotateTowards(goalQuat, STEP * LAY_FLAT_SPEED);
-                        }
-
-                        pieceBox.setFromObject(obj.mesh);            
+                        pieceBox.setFromObject(obj.mesh);
                         if (pieceBox.min.y > 0) {
                             obj.mesh.position.y = Math.max(obj.mesh.position.y - obj.gravity, obj.mesh.position.y - pieceBox.min.y);
-                            obj.gravity *=1.001;
+                            obj.gravity *=1.005;
                         } else if (obj.rotating === true) {
                             obj.rotating = false;
                             const landSound = new THREE.PositionalAudio(listener);
