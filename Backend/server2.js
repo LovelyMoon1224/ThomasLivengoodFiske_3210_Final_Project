@@ -6,19 +6,6 @@ const players = new Map(); //stores player positions
 const wss = new WebSocketServer({ port: 8080, host: '0.0.0.0' });
 console.log('Server listening on port 8080');
 
-
-class Player {
-  constructor(id) {
-    this.id = id;
-    this.hatHitbox = new THREE.Box3();
-    this.neckBox = new THREE.Box3();
-    this.headHitbox = new THREE.Box3();
-    this.bodyHitbox = new THREE.Box3();
-    
-  }
-}
-
-
 wss.on('connection', (ws) => {
   const id = (nextId++);
   clients.set(id,ws);
@@ -67,7 +54,7 @@ wss.on('connection', (ws) => {
 
     if (parsed.type === 'hit') {
       const out = JSON.stringify({ ...parsed, id });
-      for (const [otherId, otherWs] of clients) {
+      for (const [, otherWs] of clients) {
         if (otherWs.readyState === 1) otherWs.send(out);
       }
     }
@@ -82,7 +69,14 @@ wss.on('connection', (ws) => {
         
       }
       const out = JSON.stringify({ ...parsed, obstaclePositions: obstaclePositions });
-      for (const [otherId, otherWs] of clients) {
+      for (const [, otherWs] of clients) {
+        if (otherWs.readyState === 1) otherWs.send(out);
+      }
+    }
+
+    if (parsed.type === 'obstacleBreaks') {
+      const out = JSON.stringify({ ...parsed});
+      for (const [, otherWs] of clients) {
         if (otherWs.readyState === 1) otherWs.send(out);
       }
     }

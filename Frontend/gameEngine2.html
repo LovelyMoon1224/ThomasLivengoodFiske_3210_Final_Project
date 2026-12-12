@@ -170,7 +170,11 @@
                 const hits = raycaster.intersectObjects(scene.children, true)
                     .filter(h => !players[myId].model.getObjectById(h.object.id))
                     .filter(h => h.object.name !== 'tracer');
-                if (hits.length > 0 && obstacleList.some(o => o.model === hits[0].object)) {
+                if (hits.length > 0) {
+                    const o = obstacleList.find(o => o.model === hits[0].object);
+                    if (o && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ type: 'obstacleBreaks', obstacleId: o.id }));
+                    }
                     //Function hits[0].point
                     console.log('hit obstacle');
                 }
@@ -335,7 +339,8 @@
             }
 
             class obstacle {
-                constructor(gltfs) {
+                constructor(gltfs, id) {
+                    this.id = id;
                     this.models = [];
                     for (const gltf of gltfs) {
                         this.models.push(gltf.scene.clone());
@@ -382,8 +387,8 @@
                 for (const file of boardFiles) {
                     boardModels.push(await gltfLoader.loadAsync('../ImagesAndSounds/BoardModels/' + file));
                 }
-                for (const coord of coordinateList) {
-                    const newObstacle = new obstacle(boardModels);
+                for (const [i,coord] of coordinateList.entries()) {
+                    const newObstacle = new obstacle(boardModels, i);
                     scene.add(newObstacle.model);
                     newObstacle.model.position.set(coord.x, 0, coord.z);
                     obstacleList.push(newObstacle);
@@ -578,6 +583,10 @@
                     loadBoards(msg.obstaclePositions);
                 }
 
+                if (msg.type === 'obstacleBreaks') {
+                    const o = obstacleList.find(o => o.id === msg.obstacleId);
+                    if (o) o.break();
+                }
 
             };
 
