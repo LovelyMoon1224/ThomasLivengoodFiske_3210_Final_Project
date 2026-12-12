@@ -270,196 +270,7 @@
                 }
             }
 
-               //Uses dynamic grammars to generate tumbleweeds
-    const grammar1 = {
-    axiom: "X",
-    rules: {
-        X: [{weight:0.4, substitution:"F[+X][-X][=X][_F]FX"},
-            {weight:0.15, substitution:"F[+X]FX"},
-            {weight:0.15, substitution:"F[-X]FX"},
-            {weight:0.15, substitution:"F[=X]FX"},
-            {weight:0.15, substitution:"F[_X]FX"}
-        ],
-        F: [{weight:0.5, substitution:"FF"},
-            {weight:0.5, substitution:"F"}
-        ]
-    }
-  };
-
-  const grammar2 = {
-    axiom: "X",
-    rules: {
-        X: [{weight:0.2, substitution:"F[+X][-X][=X][_F]FX"},
-            {weight:0.2, substitution:"F[+X][_X]FX"},
-            {weight:0.2, substitution:"F[-X][=X]FX"},
-            {weight:0.2, substitution:"F[=X][+X]FX"},
-            {weight:0.2, substitution:"F[_X][-X]FX"}
-        ]
-    }
-  };
-
-  const grammar3 = {
-    axiom: "X",
-    rules: {
-        X: [{weight:0.6, substitution:"FF[+X][-X][=X][_F]FX"},
-            {weight:0.1, substitution:"FF[+X]FX"},
-            {weight:0.1, substitution:"FF[-X]FX"},
-            {weight:0.1, substitution:"FF[=X]FX"},
-            {weight:0.1, substitution:"FF[_X]FX"}
-        ]
-    }
-  };
-
-  function generateTumbleWeed(grammar, iterations){
-    let result = grammar.axiom;
-    for(let i = 0; i < iterations; i++){
-        let next = "";
-        for(const symbol of result){
-            const choices = grammar.rules[symbol];
-            
-            if(!choices){
-                next +=  symbol;
-                continue;
-            }
-            const total = choices.reduce((sum, rule) => sum + rule.weight, 0);
-            let choice = Math.random() * total;
-
-            for (const rule of choices){
-                choice -= rule.weight;
-                if(choice <= 0){
-                    next += rule.substitution;
-                    break;  
-                }
-            }
-        }
-    result = next;
-    }
-    return result;
-  }
-
-  function createTumbleWeed(x, z, grammar, iterations = 4){
-    const instructions = generateTumbleWeed(grammar, iterations);
-    const vertices = [];
-    const direction = new THREE.Vector3(0, 1, 0);
-
-    //Don't want branches to start off straight either
-    direction.applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * Math.PI * 2);
-
-    direction.applyAxisAngle( new THREE.Vector3(1, 0, 0), Math.random() * Math.PI * 2);
-    
-    const stack = [];
-    const angle = THREE.MathUtils.degToRad(25);
-    const axis1 = new THREE.Vector3(0,0,1);
-    const axis2 = new THREE.Vector3(1,0,0);
-    const tumbleweedGroup = new THREE.Group();
-    tumbleweedGroup.position.set(x,0,z);
-    const textureLoader = new THREE.TextureLoader();
-    const tumbleWeedTexture = textureLoader.load('../ImagesAndSounds/tumbleweed.jpg');
-    const branchQueue = [];
-
-    const radius = 8.0;
-    const center = new THREE.Vector3(0, radius, 0); //Have a center point and all branches stemming from it
-    const pos = center.clone();
-
-    const branchGeometry = new THREE.CylinderGeometry(0.05, 0.08, 1, 5);
-    const tumbleWeedMaterial = new THREE.MeshBasicMaterial({ color: 0x8B4513 });
-    for(const symbol of instructions){
-        const randomAngle = angle * (0.7 + Math.random() * 0.6); //randomize the angle for branch placement
-        if(symbol === "F"){
-            const branchLength = 0.5 + Math.random() * 0.3; //Create inside the loop because individual branches can have different lengths
-
-            const end = pos.clone().addScaledVector(direction, branchLength);
-            const branch = new THREE.Mesh(branchGeometry,tumbleWeedMaterial);
-            branch.scale.y = branchLength;
-
-            //Make tumbleweeds cast shadows
-            branch.castShadow = true;
-
-            branchQueue.push({
-                start: pos.clone(),
-                end: end.clone(),
-                mesh: branch,
-                distance: end.distanceTo(center),
-                length: pos.distanceTo(end)
-            });
-
-            const radial = pos.clone().sub(center);
-
-            if (radial.length() > radius * 0.75) { //Make the branches grow inwards
-                const inward = radial.clone().normalize().negate();
-                direction.lerp(inward, 0.2).normalize();
-            }
-
-            const radialLimit = pos.clone().sub(center); //Gives branches a point to stop growing because we want them to form a sphere
-            if (radialLimit.length() > radius) { // Handles branches that exceed the desired radius
-                
-            }
-
-            branch.position.copy(pos).add(end).multiplyScalar(0.5);
-            branch.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), end.clone().sub(pos).normalize());
-            tumbleweedGroup.add(branch);
-            pos.copy(end);
-        } else if (symbol === "+"){
-            direction.applyAxisAngle(axis1, randomAngle);
-        } else if (symbol === "-"){
-            direction.applyAxisAngle(axis1, -randomAngle);
-        } else if (symbol === "="){
-            direction.applyAxisAngle(axis2, randomAngle);
-        } else if (symbol === "_"){
-            direction.applyAxisAngle(axis2, -randomAngle);
-        } else if (symbol === "["){
-            stack.push({position: pos.clone(),direction:direction.clone()});
-        } else if (symbol === "]"){
-            const state = stack.pop();
-            if(state){
-                pos.copy(state.position);
-                direction.copy(state.direction);
-
-            }
-        }
-    }
-    const maxDistance = Math.max(...branchQueue.map(branch => branch.distance));
-    console.log("Maximum branch distance:", maxDistance);
-
-    const averageDistance = branchQueue.reduce((sum, branch) => sum + branch.distance, 0) / branchQueue.length;
-    console.log("Average branch distance:", averageDistance);
-
-    const tumbleWeedGeometry = new THREE.BufferGeometry();
-    branchQueue.sort((a, b) => {
-        const distanceA = Math.sqrt(a.end.x ** 2 + a.end.z ** 2);
-        const distanceB = Math.sqrt(b.end.x ** 2 + b.end.z ** 2);
-
-        return distanceB - distanceA;
-    });
-    tumbleweedGroup.branchQueue = branchQueue;
-    tumbleWeedGeometry.setAttribute("position",
-        new THREE.Float32BufferAttribute(vertices, 3)
-    );
-    
-    console.log("Branches generated:", branchQueue.length);
-    console.log("Group children:", tumbleweedGroup.children.length);
-
-    return tumbleweedGroup;
-  }
-
-  function populateTumbleWeeds(){
-        const x1 = (Math.random() - 0.5) * 250;
-        const z1 = (Math.random() - 0.5) * 250;
-        const tumbleweed1 = createTumbleWeed(0, 0, grammar1);
-        scene.add(tumbleweed1);
-    
-        const x2 = (Math.random() - 0.5) * 250;
-        const z2 = (Math.random() - 0.5) * 250;
-        const tumbleweed2 = createTumbleWeed(x2, z2, grammar2); 
-        scene.add(tumbleweed2);
-    
-  
-        const x3 = (Math.random() - 0.5) * 250;
-        const z3 = (Math.random() - 0.5) * 250;
-        const tumbleweed3 = createTumbleWeed(x3, z3, grammar3); 
-        scene.add(tumbleweed3);
-  }
-  populateTumbleWeeds();
+ 
   
   const STEP = 1 / 60; // 60 movement updates per second
   let accumulator = 0;
@@ -488,16 +299,16 @@
                     fireRequested = false;
                 }
 
-                facing = localPlayer.position.z < 0 ? 1 : -1;
-                playerCamera.position.set(
-                    localPlayer.position.x - 5,
-                    localPlayer.position.y + 20,
-                    localPlayer.position.z - (facing * 20) - 5
-                );
+                // facing = localPlayer.position.z < 0 ? 1 : -1;
+                // playerCamera.position.set(
+                //     localPlayer.position.x - 5,
+                //     localPlayer.position.y + 20,
+                //     localPlayer.position.z - (facing * 20) - 5
+                // );
 
-                const dirX = -Math.sin(horizontalRotation) * Math.cos(VerticalRotation);
-                const dirY = Math.sin(VerticalRotation);
-                const dirZ = -Math.cos(horizontalRotation) * Math.cos(VerticalRotation);
+                // const dirX = -Math.sin(horizontalRotation) * Math.cos(VerticalRotation);
+                // const dirY = Math.sin(VerticalRotation);
+                // const dirZ = -Math.cos(horizontalRotation) * Math.cos(VerticalRotation);
 
                 playerCamera.lookAt(
                     playerCamera.position.x + dirX * 100,
