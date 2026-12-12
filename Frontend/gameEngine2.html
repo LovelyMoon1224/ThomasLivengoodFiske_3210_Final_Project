@@ -160,7 +160,6 @@
                 const point1 = new THREE.Vector3();
                 players[myId].model.getObjectByName('Gun').getWorldPosition(point1);
                 const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
-                players[myId].spawnRay(point2);
                 if (ws.readyState === WebSocket.OPEN) {
                     ws.send(JSON.stringify({ type: 'fire', p2:point2 }));
                 }
@@ -168,14 +167,15 @@
                 for (const p of players) {
                     if (!p || p.id === myId) continue;
                     p.model.updateMatrixWorld(true);
-                    const hits = raycaster.intersectObject(p.model, true);
-        
-                    if (hits.length > 0 && ws.readyState === WebSocket.OPEN) {
+                    //const hits = raycaster.intersectObject(p.model, true);
+                    const hits = raycaster.intersectObjects(scene.children, true).filter(h => !players[myId].model.getObjectById(h.object.id)).filter(h => h.object.name !== 'tracer');;
+                    console.log(hits.map(h => h.object.name || h.object.type));
+                    if (hits.length > 0 && ws.readyState === WebSocket.OPEN && p.model.getObjectById(hits[0].object.id)) {
                         console.log('hit player', p.id, hits[0].object.name);
                         ws.send(JSON.stringify({ type: 'hit', target:p.id, mesh: hits[0].object.name, point: hits[0].point }));
                     }
                 }
-                
+                players[myId].spawnRay(point2);
             }
 
             //Player Model Loader
@@ -303,6 +303,7 @@
                         new THREE.BoxGeometry(0.5, 0.5, length),
                         new THREE.MeshBasicMaterial({ color: 0xff0000 })
                     );
+                    ray.name = 'tracer';
                     ray.position.copy(point1).lerp(point2, 0.5);
                     ray.lookAt(point2);
                     scene.add(ray);
