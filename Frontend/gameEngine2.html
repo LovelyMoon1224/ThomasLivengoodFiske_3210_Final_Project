@@ -41,7 +41,7 @@
             
             //Initialize starting world parameters
             const clock = new THREE.Clock();
-            const STEP = 1 / 60;
+            const step = 1 / 60;
             let ammo = 6;
             let deathCamTarget = null;
             let accumulator = 0;
@@ -88,7 +88,7 @@
             const sunMat = new THREE.MeshBasicMaterial({ color: 0xe8970c });
             const sunGeo = new THREE.SphereGeometry(120, 32, 32);
             const sunMesh = new THREE.Mesh(sunGeo, sunMat);
-            sunMesh.position.set(0, 4000, 0);
+            sunMesh.position.set(0, 50, 4000);
             scene.add(sunMesh);
 
             const sun = new THREE.DirectionalLight(0xe8970c, 1.0);
@@ -101,7 +101,10 @@
             sun.shadow.camera.bottom = -450;
             sun.shadow.camera.near = sun.position.length() - 800;
             sun.shadow.camera.far = sun.position.length() + 800;
+            sun.shadow.bias = -0.0005;
+            sun.shadow.normalBias = 1; //Prevents the shadow line effect from appearing on surfaces
             sun.shadow.camera.updateProjectionMatrix();
+            let rising = true;
             scene.add(sun);
 
             //Minecraft sand environment
@@ -195,23 +198,20 @@
                     if (o && ws.readyState === WebSocket.OPEN) {
                         ws.send(JSON.stringify({ type: 'obstacleBreaks', obstacleId: o.id, pieceCount: o.pieces.length }));
                     }
-                    //Function hits[0].point
-                    console.log('hit obstacle');
+                    
                 }
                 for (const p of players) {
                     if (!p || p.id === myId) continue;
                     console.log(hits.map(h => h.object.name || h.object.type));
                     if (hits.length > 0 && ws.readyState === WebSocket.OPEN && p.model.getObjectById(hits[0].object.id)) {
-                        console.log('hit player', p.id, hits[0].object.name);
                         ws.send(JSON.stringify({ type: 'hit', target:p.id, mesh: hits[0].object.name, point: hits[0].point }));
                     }
                 }
                 players[myId].spawnRay(point2);
             }
 
-            //Player Model Loader
             
-
+            //Player Model Loader
             class Player {
                 constructor(id, gltf) {
                     this.isAlive = true;
@@ -231,6 +231,7 @@
                     this.actions['Reload'].setDuration(3.5);
                     this.actions['MoveRight'].setDuration(0.33);
                     this.actions['MoveLeft'].setDuration(0.33);
+                    this.model.position.y = -0.5;
                     this.model.updateMatrixWorld(true);
                     this.model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity; } });
                     this.baseHealth = 100;
@@ -439,7 +440,7 @@
                         const player = new Player(i, gltf);
                         players[i] = player;
                         scene.add(players[i].model);
-                        players[i].model.position.set(initX, 0, -250);
+                        players[i].model.position.set(initX, -0.5, -250);
                         players[i].model.rotation.y = Math.PI;
                         
                     } else {
@@ -447,7 +448,7 @@
                         const player = new Player(i, gltf);
                         players[i] = player;
                         scene.add(players[i].model);
-                        players[i].model.position.set(initX, 0, 250);
+                        players[i].model.position.set(initX, -0.5, 250);
                         initX += 10;
                     }
                 }
@@ -676,14 +677,14 @@
                 if (!players[myId].isAlive) return;
                 const rightX = Math.sign(Math.cos(horizontalRotation));
                 if (a) {
-                    players[myId].model.position.x -= MOVE_SPEED * STEP * rightX; 
+                    players[myId].model.position.x -= MOVE_SPEED * step * rightX; 
                     players[myId].play('MoveRight');
                     players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, STREET_MIN_X, STREET_MAX_X);
                 } else {
                     players[myId].stop('MoveRight'); 
                 }
                 if (d) {
-                    players[myId].model.position.x += MOVE_SPEED * STEP * rightX;
+                    players[myId].model.position.x += MOVE_SPEED * step * rightX;
                     players[myId].play('MoveLeft');
                     players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, STREET_MIN_X, STREET_MAX_X);
                 } else {
@@ -709,27 +710,28 @@
                 const delta = Math.min(clock.getDelta(), 0.1);
                 accumulator += delta;
             
-                while (accumulator >= STEP) {
-                    accumulator -= STEP;
+                while (accumulator >= step) {
+                    accumulator -= step;
                     playerMovement(aPressed, dPressed);
                     if (fireRequested) {
                         fire();
                         fireRequested = false;
                     }
+                    //Boards physics logic
                     for (const obj of physicsObjects) {
-                        obj.mesh.position.addScaledVector(obj.velocity, STEP);
+                        obj.mesh.position.addScaledVector(obj.velocity, step);
                         obj.velocity.multiplyScalar(0.99);
                         if (obj.rotating === true) {
-                            obj.mesh.rotation.x += obj.spinDirection.x * STEP * spinSpeed;
-                            obj.mesh.rotation.y += obj.spinDirection.y * STEP * spinSpeed;
-                            obj.mesh.rotation.z += obj.spinDirection.z * STEP * spinSpeed;
+                            obj.mesh.rotation.x += obj.spinDirection.x * step * spinSpeed;
+                            obj.mesh.rotation.y += obj.spinDirection.y * step * spinSpeed;
+                            obj.mesh.rotation.z += obj.spinDirection.z * step * spinSpeed;
                         }
 
                         if (obj.rotating === false) {
                             thinAxis.set(0,0,1).applyQuaternion(obj.mesh.quaternion);
                             goalQuat.setFromUnitVectors(thinAxis, thinAxis.y >= 0 ? upVec : downVec);
                             goalQuat.multiply(obj.mesh.quaternion);
-                            obj.mesh.quaternion.rotateTowards(goalQuat, STEP * LAY_FLAT_SPEED);
+                            obj.mesh.quaternion.rotateTowards(goalQuat, step * LAY_FLAT_SPEED);
                         }
 
                         pieceBox.setFromObject(obj.mesh);            
@@ -746,6 +748,23 @@
                         }
                         
                     }
+
+                    //Sun Movement
+                    if (sun.position.z > -600) {
+                        //Light Movement
+                        sun.position.y += (rising ? 43.8866 : -43.8866) * step; //Move from 50 to 4000 then back down
+                        if (sun.position.y >= 4000) rising = false;
+                        sun.position.z -= 6.666 * step; //moves from 600 to -600 over 3 minutes
+                        
+
+                        //Mesh Movement
+                        sunMesh.position.y += (rising ? 43.8866 : -43.8866) * step; //Move from 50 to 4000 then back down
+                        if (sunMesh.position.y >= 4000) rising = false;
+                        sunMesh.position.z -= 22.222 * step; //moves from 4000 to -4000 over 3 minutes
+                        
+
+                    }
+                    
                 }
 
                 for (const p of players) {
@@ -759,7 +778,7 @@
                 } else { //Normal Camera functions when alive
                     playerCamera.position.set(
                         players[myId].model.position.x-8 * (myId % 2 === 0 ? 1 : -1), 
-                        players[myId].model.position.y + 18, 
+                        players[myId].model.position.y + 17.5, 
                         players[myId].model.position.z - 30 * (myId % 2 === 0 ? 1 : -1)
                     );
                     playerCamera.rotation.y = horizontalRotation;
