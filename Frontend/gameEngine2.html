@@ -91,15 +91,15 @@
             scene.add(sunMesh);
 
             const sun = new THREE.DirectionalLight(0xffffff, 1.0);
-            sun.position.set(100, 4000, 100);   // the direction it shines FROM, toward the origin
+            sun.position.set(0, 50, 1000);   // the direction it shines FROM, toward the origin
             sun.castShadow = true;
             sun.shadow.mapSize.set(4096, 4096);
             sun.shadow.camera.left = -450;
             sun.shadow.camera.right = 450;
             sun.shadow.camera.top = 450;
             sun.shadow.camera.bottom = -450;
-            sun.shadow.camera.near = 3000;
-            sun.shadow.camera.far = 5000;
+            sun.shadow.camera.near = sun.position.length() - 800;
+            sun.shadow.camera.far = sun.position.length() + 800;
             sun.shadow.camera.updateProjectionMatrix();
             scene.add(sun);
 
@@ -117,7 +117,7 @@
             sand.anisotropy = renderer.capabilities.getMaxAnisotropy();
             const terrainGeometry = new THREE.Mesh(
                 new THREE.PlaneGeometry(5000, 5000),
-                new THREE.MeshStandardMaterial({ map: sand, envMapIntensity: 0.03 })
+                new THREE.MeshStandardMaterial({ map: sand,  })//envMapIntensity: 0.3
             );
             terrainGeometry.rotation.x = -Math.PI / 2;
             terrainGeometry.receiveShadow = true;
