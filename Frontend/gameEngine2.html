@@ -88,6 +88,14 @@
             const hitSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/hit.mp3');
             const woodHitGround = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/woodHitGround.mp3');
             const bulletHitSand = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/bulletHitSand.mp3');
+            const ambientSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/tumbleweed-wild-west001.mp3');
+
+            const ambientAudio = new THREE.Audio(listener);
+
+            ambientAudio.setBuffer(ambientSound);
+            ambientAudio.setLoop(true);
+            ambientAudio.setVolume(0.2);
+
             const gltfLoader = new THREE.GLTFLoader();
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
@@ -446,7 +454,7 @@
     for(const symbol of instructions){
         const randomAngle = angle * (0.7 + Math.random() * 0.6); //randomize the angle for branch placement
         if(symbol === "F"){
-            const branchLength = 1.8 + Math.random() * 0.3; //Create inside the loop because individual branches can have different lengths
+            const branchLength = 1.4 + Math.random() * 0.3; //Create inside the loop because individual branches can have different lengths
 
             const end = pos.clone().addScaledVector(direction, branchLength);
             const branch = new THREE.Mesh(branchGeometry,tumbleWeedMaterial);
@@ -529,12 +537,19 @@ tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire 
     return tumbleweedGroup;
   }
 
-  const tumbleweedGroup1 = new THREE.Group();
-    const tumbleweedGroup2 = new THREE.Group();
-    const tumbleweedGroup3 = new THREE.Group();
-    const tumbleweedGroup4 = new THREE.Group();
-    const tumbleweedGroup5 = new THREE.Group();
-    const tumbleweedGroup6 = new THREE.Group();
+const tumbleweedGroup1 = new THREE.Group();
+const tumbleweedGroup2 = new THREE.Group();
+const tumbleweedGroup3 = new THREE.Group();
+
+  const tumbleweedGroups = [
+    tumbleweedGroup1,
+    tumbleweedGroup2,
+    tumbleweedGroup3
+];
+
+    for (const group of tumbleweedGroups) {
+        group.userData.startY = 0;
+    }
 
   function populateTumbleWeeds(){
 
@@ -582,52 +597,6 @@ tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire 
         tumbleweedGroup3.add(tumbleweed3);
         tumbleweedGroup3.add(tumbleweed3Part2);
         scene.add(tumbleweedGroup3);
-
-        const x4 = (Math.random() - 0.5) * 50;
-        const y4 = (Math.random() - 0.5) * 50;
-        const z4 = (Math.random() - 0.5) * 50;
-        const tumbleweed4 = createTumbleWeed(x4,y4,z4, grammar1);
-
-        const inversex4 = -x4;
-        const inversey4 = -y4;
-        const inversez4 = -z4;
-        const tumbleweed4Part2 = createTumbleWeed(inversex4,inversey4,inversez4, grammar1);
-
-        tumbleweedGroup4.add(tumbleweed4);
-        tumbleweedGroup4.add(tumbleweed4Part2);
-
-        scene.add(tumbleweedGroup4);
-    
-        const x5 = (Math.random() - 0.5) * 150;
-        const y5 = (Math.random() - 0.5) * 150;
-        const z5 = (Math.random() - 0.5) * 150;
-        const tumbleweed5 = createTumbleWeed(x5, y5, z5, grammar1); 
-
-        const inversex5 = -x5;
-        const inversey5 = -y5;
-        const inversez5 = -z5;
-        const tumbleweed5Part2 = createTumbleWeed(inversex5, inversey5, inversez5, grammar1); 
-
-        tumbleweedGroup5.add(tumbleweed5);
-        tumbleweedGroup5.add(tumbleweed5Part2);
-
-        scene.add(tumbleweedGroup5);
-    
-  
-        const x6 = (Math.random() - 0.5) * 250;
-        const y6 = (Math.random() - 0.5) * 250;
-        const z6 = (Math.random() - 0.5) * 250;
-        const tumbleweed6 = createTumbleWeed(x6,y6, z6, grammar1); 
-
-        const inversex6 = -x6;
-        const inversey6 = -y6;
-        const inversez6 = -z6;
-        const tumbleweed6Part2 = createTumbleWeed(inversex6,inversey6, inversez6, grammar1); 
-
-        tumbleweedGroup6.add(tumbleweed6);
-        tumbleweedGroup6.add(tumbleweed6Part2);
-
-        scene.add(tumbleweedGroup6);
   }
   populateTumbleWeeds();
   
@@ -732,6 +701,7 @@ tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire 
                 }
                 scene.add(playerCamera);
                 playerCamera.add(listener); //Attatches ears to camera to auto track player movement
+                ambientAudio.play(); //Start the wild west theme
                 animate();
 
                 document.addEventListener('keydown', function (event) {
@@ -974,40 +944,41 @@ tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire 
                 }
             }
 
-            
+            let tumbleweedChange = 0;
             //Each tumbleweed group is moved in the x direction based on its group number.
             function moveTumbleWeed(tumbleweedGroup, delta){
+                let speed = 6;
 
-                let movementFunction;
-                const pi = Math.PI;
-                if(tumbleweedGroup === tumbleweedGroup1){
-                    movementFunction = 3;
-                }else if(tumbleweedGroup === tumbleweedGroup2){
-                    movementFunction = -3;
-                }else if(tumbleweedGroup === tumbleweedGroup3){
-                    movementFunction = 1;
-                }else if(tumbleweedGroup === tumbleweedGroup4){
-                    movementFunction = -1;
-                }else if(tumbleweedGroup === tumbleweedGroup5){
-                    movementFunction = 5;
-                }else if(tumbleweedGroup === tumbleweedGroup6){
-                    movementFunction = -5;
-                }
-                // Move the outer group across the map
-                tumbleweedGroup.position.x += movementFunction * delta;
-
-                // Rotate each individual tumbleweed around its own center
-                for (const tumbleweed of tumbleweedGroup.children) {
-                    tumbleweed.rotation.x += delta;
-                    tumbleweed.rotation.z += delta;
-                }
-               
-                if(tumbleweedGroup.position.x > 280){
-                    tumbleweedGroup.position.x = -270;
-                }else if(tumbleweedGroup.position.x < -270){
-                    tumbleweedGroup.position.x = 280;
-                }
+            if (tumbleweedGroup === tumbleweedGroup2) {
+                speed = 2;
+            } else if (tumbleweedGroup === tumbleweedGroup3) {
+                speed = 10;
             }
+
+            // Move horizontally across the map
+            tumbleweedGroup.position.x += speed * delta;
+
+            // Move vertically up and down
+            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 5 * Math.sin(tumbleweedChange * 1));
+            if (tumbleweedGroup === tumbleweedGroup2) {
+                // Move vertically up and down
+            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 3 * Math.cos(tumbleweedChange * 1));
+            } else if (tumbleweedGroup === tumbleweedGroup3) {
+                // Move vertically up and down
+            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 7 * Math.sin(tumbleweedChange * 0.75));
+            }
+
+            // Rotate individual tumbleweeds
+            for (const tumbleweed of tumbleweedGroup.children) {
+                tumbleweed.rotation.z += delta;
+            }
+
+            if (tumbleweedGroup.position.x > 150) {
+                tumbleweedGroup.position.x = -200;
+            }else if(tumbleweedGroup.position.x < -200){
+                    tumbleweedGroup.position.x = 150;
+            }
+        }
 
             function animate() {
                 requestAnimationFrame(animate); //Keep as first line
@@ -1088,7 +1059,7 @@ tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire 
                         
 
                     }
-                    
+                    tumbleweedChange += step;
                     //Moves each of the six tumbleweeds
                    moveTumbleWeed(tumbleweedGroup1, step);
                    moveTumbleWeed(tumbleweedGroup2, step);
