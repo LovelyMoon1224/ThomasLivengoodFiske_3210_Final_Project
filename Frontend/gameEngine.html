@@ -433,7 +433,7 @@
     return result;
   }
 
-  function createTumbleWeed(x, y, z, grammar, iterations = 5){
+  function createTumbleWeed(x, y, z, grammar, iterations = 6){
     const instructions = generateTumbleWeed(grammar, iterations);
     const vertices = [];
     const direction = new THREE.Vector3(0, 1, 0);
@@ -995,8 +995,6 @@ const tumbleweedGroup3 = new THREE.Group();
 
             if (tumbleweedGroup.position.x > 320) {
                 tumbleweedGroup.position.x = -200;
-            }else if(tumbleweedGroup.position.x < -200){
-                    tumbleweedGroup.position.x = 320;
             }
         }
 
