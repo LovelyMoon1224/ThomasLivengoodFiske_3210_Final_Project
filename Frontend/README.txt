@@ -21,10 +21,10 @@ To run the server:
 8. Enjoy!
 
 If you want to run the file in a browser:
-1. type ipconfig and hit enter
+1. type ipconfig (or ipconfig getifaddr en0 on mac) and hit enter
 2. Copy your ipv4 address
 3. Navigate to the primary file folder (../ThomasLivengoodFiske_3210_Final_Project/)
-4. Run this command npx.cmd http-server -p 8000 -c-1
+4. Run this command npx.cmd http-server -p 8000 -c-1 (or npx http-server -p 8000 on mac)
 5. Run the server as outlined in the instructions above.
 6. Navigate to your browser of choice and enter this url: http://placeholder:8000/Frontend/gameEngine2.html
 7. Placeholder should be replaced with your computer's ipv4 address. 
