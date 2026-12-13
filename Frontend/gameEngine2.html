@@ -389,30 +389,6 @@
     }
 };
 
-//   const grammar2 = {
-//     axiom: "X",
-//     rules: {
-//         X: [{weight:0.2, substitution:"F[+X][-X][=X][_F]FX"},
-//             {weight:0.2, substitution:"F[+X][_X]FX"},
-//             {weight:0.2, substitution:"F[-X][=X]FX"},
-//             {weight:0.2, substitution:"F[=X][+X]FX"},
-//             {weight:0.2, substitution:"F[_X][-X]FX"}
-//         ]
-//     }
-//   };
-
-//   const grammar3 = {
-//     axiom: "X",
-//     rules: {
-//         X: [{weight:0.6, substitution:"FF[+X][-X][=X][_F]FX"},
-//             {weight:0.1, substitution:"FF[+X]FX"},
-//             {weight:0.1, substitution:"FF[-X]FX"},
-//             {weight:0.1, substitution:"FF[=X]FX"},
-//             {weight:0.1, substitution:"FF[_X]FX"}
-//         ]
-//     }
-//   };
-
   function generateTumbleWeed(grammar, iterations){
     let result = grammar.axiom;
     for(let i = 0; i < iterations; i++){
@@ -450,20 +426,20 @@
     direction.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI * 2);
     direction.applyAxisAngle(new THREE.Vector3(1, 0, 0), Math.random() * Math.PI * 2);
     
+    const radius = 4.0;
+    const center = new THREE.Vector3(0, radius, 0); //Have a center point and all branches stemming from it
+    const pos = center.clone();
+
     const stack = [];
     const angle = THREE.MathUtils.degToRad(55);
     const axis1 = new THREE.Vector3(0,0,1); //Z-axis
     const axis2 = new THREE.Vector3(1,0,0); //X-axis
     const axis3 = new THREE.Vector3(0,1,0); //Y-axis
     const tumbleweedGroup = new THREE.Group();
-    tumbleweedGroup.position.set(x,0,z);
+    tumbleweedGroup.position.set(x, y + radius, z);
     const textureLoader = new THREE.TextureLoader();
     const tumbleWeedTexture = textureLoader.load('../ImagesAndSounds/tumbleweed.jpg');
     const branchQueue = [];
-
-    const radius = 4.0;
-    const center = new THREE.Vector3(0, radius, 0); //Have a center point and all branches stemming from it
-    const pos = center.clone();
 
     const branchGeometry = new THREE.CylinderGeometry(0.08, 0.12, 1, 5);
     const tumbleWeedMaterial = new THREE.MeshBasicMaterial({ color: 0x8B4513 });
@@ -486,8 +462,10 @@
                 distance: end.distanceTo(center),
                 length: pos.distanceTo(end)
             });
-
             branch.position.copy(pos).add(end).multiplyScalar(0.5);
+            branch.position.sub(center);
+
+
             branch.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), end.clone().sub(pos).normalize());
             tumbleweedGroup.add(branch);
             pos.copy(end);
@@ -532,10 +510,17 @@
 tumbleweedGroup.updateMatrixWorld(true);
 
 const bounds = new THREE.Box3().setFromObject(tumbleweedGroup);
+const visualCenter = bounds.getCenter(new THREE.Vector3());
+const lowestPoint = bounds.min.y;
 
-// Move the tumbleweed so its lowest branch barely touches the ground
+// Move branches relative to the visual center
+for (const branch of tumbleweedGroup.children) {
+    branch.position.sub(visualCenter);
+}
+
+// Keep the tumbleweed resting on the ground
 const groundClearance = 0.05;
-tumbleweedGroup.position.y += -bounds.min.y + groundClearance;
+tumbleweedGroup.position.y += -lowestPoint + groundClearance + visualCenter.y;
 
     return tumbleweedGroup;
   }
@@ -1004,7 +989,14 @@ tumbleweedGroup.position.y += -bounds.min.y + groundClearance;
                 }else if(tumbleweedGroup === tumbleweedGroup6){
                     movementFunction = -5;
                 }
+                // Move the outer group across the map
                 tumbleweedGroup.position.x += movementFunction * delta;
+
+                // Rotate each individual tumbleweed around its own center
+                for (const tumbleweed of tumbleweedGroup.children) {
+                    tumbleweed.rotation.x += delta;
+                    tumbleweed.rotation.z += delta;
+                }
                
                 if(tumbleweedGroup.position.x > 280){
                     tumbleweedGroup.position.x = -270;
