@@ -393,15 +393,15 @@
   * "Ok. So, I was assigned to generate tumbleweeds using grammars in my group project, I am having trouble understanding this syntax of creation, but I think mathematically my grammars make sense:", "How would I do that?",
   * "Ok. Now it says facing is undefined:", and "Ok. Now, it is saying average branch length: NaN:".
   */
-    const grammar1 = {
+  const grammar1 = {
     axiom: "X",
     rules: {
         X: [
-            {weight: 0.8, substitution: "F[+X][-X][=X][_X][&X][$X]"},
-            {weight: 0.05, substitution: "F[+X][=X]"},
-            {weight: 0.05, substitution: "F[-X][_X]"},
-            {weight: 0.05, substitution: "F[+X][-X]"},
-            {weight: 0.05, substitution: "F[$X][&X]"}
+            {weight: 0.6, substitution: "F[+X][-X][=X][_X][&X][$X]"},
+            {weight: 0.1, substitution: "F[+X][=X]"},
+            {weight: 0.1, substitution: "F[-X][_X]"},
+            {weight: 0.1, substitution: "F[+X][-X]"},
+            {weight: 0.1, substitution: "F[$X][&X]"}
         ]
     }
 };
@@ -433,11 +433,13 @@
     return result;
   }
 
+
   function createTumbleWeed(x, y, z, grammar, iterations = 6){
     const instructions = generateTumbleWeed(grammar, iterations);
-    const vertices = [];
     const direction = new THREE.Vector3(0, 1, 0);
 
+    const branchGeometry = new THREE.CylinderGeometry(0.12, 0.16, 1, 5);
+  const tumbleWeedMaterial = new THREE.MeshBasicMaterial({ color: 0x8B4513 });
     //Don't want branches to start off straight either
     direction.applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * Math.PI * 2);
     direction.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI * 2);
@@ -455,11 +457,7 @@
     const tumbleweedGroup = new THREE.Group();
     tumbleweedGroup.position.set(x, y + radius, z);
     const textureLoader = new THREE.TextureLoader();
-    const tumbleWeedTexture = textureLoader.load('../ImagesAndSounds/tumbleweed.jpg');
-    const branchQueue = [];
 
-    const branchGeometry = new THREE.CylinderGeometry(0.08, 0.12, 1, 5);
-    const tumbleWeedMaterial = new THREE.MeshBasicMaterial({ color: 0x8B4513 });
     for(const symbol of instructions){
         const randomAngle = angle * (0.7 + Math.random() * 0.6); //randomize the angle for branch placement
         if(symbol === "F"){
@@ -471,14 +469,6 @@
 
             //Make tumbleweeds cast shadows
             branch.castShadow = true;
-
-            branchQueue.push({
-                start: pos.clone(),
-                end: end.clone(),
-                mesh: branch,
-                distance: end.distanceTo(center),
-                length: pos.distanceTo(end)
-            });
             branch.position.copy(pos).add(end).multiplyScalar(0.5);
             branch.position.sub(center);
 
@@ -509,19 +499,6 @@
             }
         }
     }
-
-    const tumbleWeedGeometry = new THREE.BufferGeometry();
-    branchQueue.sort((a, b) => {
-        const distanceA = Math.sqrt(a.end.x ** 2 + a.end.z ** 2 + a.end.y ** 2);
-        const distanceB = Math.sqrt(b.end.x ** 2 + b.end.z ** 2 + b.end.y ** 2);
-
-
-        return distanceB - distanceA;
-    });
-    tumbleweedGroup.branchQueue = branchQueue;
-    tumbleWeedGeometry.setAttribute("position",
-        new THREE.Float32BufferAttribute(vertices, 3)
-    );
     
     tumbleweedGroup.updateMatrixWorld(true);
 
