@@ -88,6 +88,14 @@
             const hitSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/hit.mp3');
             const woodHitGround = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/woodHitGround.mp3');
             const bulletHitSand = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/bulletHitSand.mp3');
+            const ambientSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/tumbleweed-wild-west001.mp3');
+
+            const ambientAudio = new THREE.Audio(listener);
+
+            ambientAudio.setBuffer(ambientSound);
+            ambientAudio.setLoop(true);
+            ambientAudio.setVolume(0.2);
+
             const gltfLoader = new THREE.GLTFLoader();
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
@@ -141,7 +149,7 @@
             terrainGeometry.rotation.x = -Math.PI / 2;
             terrainGeometry.receiveShadow = true;
             scene.add(terrainGeometry);
-            const ws = new WebSocket('ws://10.1.210.214:8080'); // Needs to be ipv4 for host computer
+            const ws = new WebSocket('ws://10.0.0.89:8080'); // Needs to be ipv4 for host computer
             const testCamera = new THREE.PerspectiveCamera(
                 35,
                 window.innerWidth / window.innerHeight,
@@ -375,6 +383,230 @@
                 }
             }
 
+    //Uses dynamic grammars to generate tumbleweeds
+ /*
+  * I used ChatGPT to help debug my tumbleweed generation logic.
+  * With each prompt I entered my current code so ChatGPT could see my progress.
+  * I used the following prompts: 
+  * "Ok. So, I was assigned to generate tumbleweeds using grammars in my group project, I am having trouble understanding this syntax of creation, but I think mathematically my grammars make sense:", "How would I do that?",
+  * "Ok. Now it says facing is undefined:", and "Ok. Now, it is saying average branch length: NaN:".
+  */
+    const grammar1 = {
+    axiom: "X",
+    rules: {
+        X: [
+            {weight: 0.8, substitution: "F[+X][-X][=X][_X][&X][$X]"},
+            {weight: 0.5, substitution: "F[+X][=X]"},
+            {weight: 0.5, substitution: "F[-X][_X]"},
+            {weight: 0.5, substitution: "F[+X][-X]"},
+            {weight: 0.5, substitution: "F[$X][&X]"}
+        ]
+    }
+};
+
+  function generateTumbleWeed(grammar, iterations){
+    let result = grammar.axiom;
+    for(let i = 0; i < iterations; i++){
+        let next = "";
+        for(const symbol of result){
+            const choices = grammar.rules[symbol];
+            
+            if(!choices){
+                next +=  symbol;
+                continue;
+            }
+            const total = choices.reduce((sum, rule) => sum + rule.weight, 0);
+            let choice = Math.random() * total;
+
+            for (const rule of choices){
+                choice -= rule.weight;
+                if(choice <= 0){
+                    next += rule.substitution;
+                    break;  
+                }
+            }
+        }
+    result = next;
+    }
+    return result;
+  }
+
+  function createTumbleWeed(x, y, z, grammar, iterations = 7){
+    const instructions = generateTumbleWeed(grammar, iterations);
+    const vertices = [];
+    const direction = new THREE.Vector3(0, 1, 0);
+
+    //Don't want branches to start off straight either
+    direction.applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * Math.PI * 2);
+    direction.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI * 2);
+    direction.applyAxisAngle(new THREE.Vector3(1, 0, 0), Math.random() * Math.PI * 2);
+    
+    const radius = 4.0;
+    const center = new THREE.Vector3(0, radius, 0); //Have a center point and all branches stemming from it
+    const pos = center.clone();
+
+    const stack = [];
+    const angle = THREE.MathUtils.degToRad(55);
+    const axis1 = new THREE.Vector3(0,0,1); //Z-axis
+    const axis2 = new THREE.Vector3(1,0,0); //X-axis
+    const axis3 = new THREE.Vector3(0,1,0); //Y-axis
+    const tumbleweedGroup = new THREE.Group();
+    tumbleweedGroup.position.set(x, y + radius, z);
+    const textureLoader = new THREE.TextureLoader();
+    const tumbleWeedTexture = textureLoader.load('../ImagesAndSounds/tumbleweed.jpg');
+    const branchQueue = [];
+
+    const branchGeometry = new THREE.CylinderGeometry(0.08, 0.12, 1, 5);
+    const tumbleWeedMaterial = new THREE.MeshBasicMaterial({ color: 0x8B4513 });
+    for(const symbol of instructions){
+        const randomAngle = angle * (0.7 + Math.random() * 0.6); //randomize the angle for branch placement
+        if(symbol === "F"){
+            const branchLength = 1.4 + Math.random() * 0.3; //Create inside the loop because individual branches can have different lengths
+
+            const end = pos.clone().addScaledVector(direction, branchLength);
+            const branch = new THREE.Mesh(branchGeometry,tumbleWeedMaterial);
+            branch.scale.y = branchLength;
+
+            //Make tumbleweeds cast shadows
+            branch.castShadow = true;
+
+            branchQueue.push({
+                start: pos.clone(),
+                end: end.clone(),
+                mesh: branch,
+                distance: end.distanceTo(center),
+                length: pos.distanceTo(end)
+            });
+            branch.position.copy(pos).add(end).multiplyScalar(0.5);
+            branch.position.sub(center);
+
+
+            branch.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), end.clone().sub(pos).normalize());
+            tumbleweedGroup.add(branch);
+            pos.copy(end);
+        } else if (symbol === "+"){
+            direction.applyAxisAngle(axis1, randomAngle); //z-axis at positive angle
+        } else if (symbol === "-"){
+            direction.applyAxisAngle(axis1, -randomAngle); //z-axis at negative angle
+        } else if (symbol === "="){
+            direction.applyAxisAngle(axis2, randomAngle); //x-axis at positive angle
+        } else if (symbol === "_"){
+            direction.applyAxisAngle(axis2, -randomAngle); //x-axis at negative angle
+        } else if (symbol === "$"){
+            direction.applyAxisAngle(axis3, randomAngle); //y-axis at positive angle
+        }else if (symbol === "&"){
+            direction.applyAxisAngle(axis3, -randomAngle); //y-axis at negative angle
+        }else if (symbol === "["){
+            stack.push({position: pos.clone(),direction:direction.clone()});
+        } else if (symbol === "]"){
+            const state = stack.pop();
+            if(state){
+                pos.copy(state.position);
+                direction.copy(state.direction);
+
+            }
+        }
+    }
+
+    const tumbleWeedGeometry = new THREE.BufferGeometry();
+    branchQueue.sort((a, b) => {
+        const distanceA = Math.sqrt(a.end.x ** 2 + a.end.z ** 2 + a.end.y ** 2);
+        const distanceB = Math.sqrt(b.end.x ** 2 + b.end.z ** 2 + b.end.y ** 2);
+
+
+        return distanceB - distanceA;
+    });
+    tumbleweedGroup.branchQueue = branchQueue;
+    tumbleWeedGeometry.setAttribute("position",
+        new THREE.Float32BufferAttribute(vertices, 3)
+    );
+    
+    tumbleweedGroup.updateMatrixWorld(true);
+
+const bounds = new THREE.Box3().setFromObject(tumbleweedGroup);
+const visualCenter = bounds.getCenter(new THREE.Vector3());
+const lowestPoint = bounds.min.y;
+
+// Convert the world-space center into local coordinates
+const localCenter = tumbleweedGroup.worldToLocal(visualCenter.clone());
+
+// Center the branches around the rotation pivot
+for (const branch of tumbleweedGroup.children) {
+    branch.position.sub(localCenter); //Moves the branches so they rotate around their visual center
+}
+
+// Move the group origin to the visual center.
+tumbleweedGroup.position.add(localCenter); //Compensates for the movement, preserving the tumbleweed's original world position
+
+// Place the bottom of the tumbleweed just above the ground
+const groundClearance = 0.05;
+tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire tumbleweed vertically until its lowest point is at y = 0.05
+    return tumbleweedGroup;
+  }
+
+const tumbleweedGroup1 = new THREE.Group();
+const tumbleweedGroup2 = new THREE.Group();
+const tumbleweedGroup3 = new THREE.Group();
+
+  const tumbleweedGroups = [
+    tumbleweedGroup1,
+    tumbleweedGroup2,
+    tumbleweedGroup3
+];
+
+    for (const group of tumbleweedGroups) {
+        group.userData.startY = 0;
+    }
+
+  function populateTumbleWeeds(){
+
+        const x1 = (Math.random() - 0.5) * 100;
+        const y1 = (Math.random() - 0.5) * 100;
+        const z1 = (Math.random() - 0.5) * 100;
+        const tumbleweed1 = createTumbleWeed(x1, y1, z1, grammar1);
+
+        const inversex1 = -x1;
+        const inversey1 = -y1;
+        const inversez1 = -z1;
+        const tumbleweed1Part2 = createTumbleWeed(inversex1, inversey1, inversez1, grammar1);
+
+        tumbleweedGroup1.add(tumbleweed1);
+        tumbleweedGroup1.add(tumbleweed1Part2);
+
+        scene.add(tumbleweedGroup1);
+    
+        const x2 = (Math.random() - 0.5) * 200;
+        const y2 = (Math.random() - 0.5) * 200;
+        const z2 = (Math.random() - 0.5) * 200;
+        const tumbleweed2 = createTumbleWeed(x2,y2, z2, grammar1); 
+
+        const inversex2 = -x2;
+        const inversey2 = -y2;
+        const inversez2 = -z2;
+        const tumbleweed2Part2 = createTumbleWeed(inversex2,inversey2, inversez2, grammar1); 
+
+        tumbleweedGroup2.add(tumbleweed2);
+        tumbleweedGroup2.add(tumbleweed2Part2);
+
+        scene.add(tumbleweedGroup2);
+    
+  
+        const x3 = (Math.random() - 0.5) * 300;
+        const y3 = (Math.random() - 0.5) * 300;
+        const z3 = (Math.random() - 0.5) * 300;
+        const tumbleweed3 = createTumbleWeed(x3,y3, z3, grammar1); 
+
+        const inversex3 = -x3;
+        const inversey3 = -y3;
+        const inversez3 = -z3;
+        const tumbleweed3Part2 = createTumbleWeed(inversex3,inversey3, inversez3, grammar1); 
+        
+        tumbleweedGroup3.add(tumbleweed3);
+        tumbleweedGroup3.add(tumbleweed3Part2);
+        scene.add(tumbleweedGroup3);
+  }
+  populateTumbleWeeds();
+  
             class obstacle {
                 constructor(gltfs, id) {
                     this.id = id;
@@ -476,6 +708,7 @@
                 }
                 scene.add(playerCamera);
                 playerCamera.add(listener); //Attatches ears to camera to auto track player movement
+                ambientAudio.play(); //Start the wild west theme
                 animate();
 
                 document.addEventListener('keydown', function (event) {
@@ -718,7 +951,51 @@
                 }
             }
 
-            
+            /*
+             * I used ChatGPT to help debug my tumbleweed movement function.
+             * With each prompt I entered my current code so ChatGPT could see my progress.
+             * I used the following prompts: 
+             * "Ok. How do I get the tumbleweeds to physically appear in the scene though, like they should be added, but they aren't appearing:", "I see 194 children and parents. No errors, yet no tumbleweed:",
+             * "Ok. Also, after I shoot the camera angle still switches, how do I turn that off temporarily:", "Ok. So, now I just want it to form a ball, do I just tell it to generate more branches at negative positions?",
+             * "Ok. I made a few changes to make it volumetric instead of residing on two plains, how do I just get it to barely touch the ground, I have played around with the radius and that helps a little:", "What is wrong with my movement functions currently, they send the tumbleweeds flying all over:",
+             * "They are still rotating about the origin, how do I get them to rotate in place? Do I need to translate them to the origin, rotate, and then put them back to their position:", and "Why does it not move along sin and cosine functions like I wrote:".
+             */
+
+            let tumbleweedChange = 0;
+            //Each tumbleweed group is moved in the x direction based on its group number.
+            function moveTumbleWeed(tumbleweedGroup, delta){
+                let speed = 6;
+
+            if (tumbleweedGroup === tumbleweedGroup2) {
+                speed = 2;
+            } else if (tumbleweedGroup === tumbleweedGroup3) {
+                speed = 10;
+            }
+
+            // Move horizontally across the map
+            tumbleweedGroup.position.x += speed * delta;
+
+            // Move vertically up and down
+            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 5 * Math.sin(tumbleweedChange * 1));
+            if (tumbleweedGroup === tumbleweedGroup2) {
+                // Move vertically up and down
+            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 3 * Math.cos(tumbleweedChange * 1));
+            } else if (tumbleweedGroup === tumbleweedGroup3) {
+                // Move vertically up and down
+            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 7 * Math.sin(tumbleweedChange * 0.75));
+            }
+
+            // Rotate individual tumbleweeds
+            for (const tumbleweed of tumbleweedGroup.children) {
+                tumbleweed.rotation.z += delta;
+            }
+
+            if (tumbleweedGroup.position.x > 150) {
+                tumbleweedGroup.position.x = -200;
+            }else if(tumbleweedGroup.position.x < -200){
+                    tumbleweedGroup.position.x = 150;
+            }
+        }
 
             function animate() {
                 requestAnimationFrame(animate); //Keep as first line
@@ -799,7 +1076,11 @@
                         
 
                     }
-                    
+                    tumbleweedChange += step;
+                    //Moves each of the six tumbleweeds
+                   moveTumbleWeed(tumbleweedGroup1, step);
+                   moveTumbleWeed(tumbleweedGroup2, step);
+                   moveTumbleWeed(tumbleweedGroup3, step);
                 }
 
                 for (const p of players) {
