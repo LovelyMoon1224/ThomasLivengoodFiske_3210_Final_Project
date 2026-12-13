@@ -398,10 +398,10 @@
     rules: {
         X: [
             {weight: 0.8, substitution: "F[+X][-X][=X][_X][&X][$X]"},
-            {weight: 0.5, substitution: "F[+X][=X]"},
-            {weight: 0.5, substitution: "F[-X][_X]"},
-            {weight: 0.5, substitution: "F[+X][-X]"},
-            {weight: 0.5, substitution: "F[$X][&X]"}
+            {weight: 0.05, substitution: "F[+X][=X]"},
+            {weight: 0.05, substitution: "F[-X][_X]"},
+            {weight: 0.05, substitution: "F[+X][-X]"},
+            {weight: 0.05, substitution: "F[$X][&X]"}
         ]
     }
 };
@@ -433,7 +433,7 @@
     return result;
   }
 
-  function createTumbleWeed(x, y, z, grammar, iterations = 7){
+  function createTumbleWeed(x, y, z, grammar, iterations = 5){
     const instructions = generateTumbleWeed(grammar, iterations);
     const vertices = [];
     const direction = new THREE.Vector3(0, 1, 0);
@@ -993,10 +993,10 @@ const tumbleweedGroup3 = new THREE.Group();
                 tumbleweed.rotation.z += delta;
             }
 
-            if (tumbleweedGroup.position.x > 150) {
+            if (tumbleweedGroup.position.x > 320) {
                 tumbleweedGroup.position.x = -200;
             }else if(tumbleweedGroup.position.x < -200){
-                    tumbleweedGroup.position.x = 150;
+                    tumbleweedGroup.position.x = 320;
             }
         }
 
