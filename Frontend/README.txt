@@ -26,6 +26,6 @@ If you want to run the file in a browser:
 3. Navigate to the primary file folder (../ThomasLivengoodFiske_3210_Final_Project/)
 4. Run this command npx.cmd http-server -p 8000 -c-1 (or npx http-server -p 8000 on mac)
 5. Run the server as outlined in the instructions above.
-6. Navigate to your browser of choice and enter this url: http://placeholder:8000/Frontend/gameEngine2.html
+6. Navigate to your browser of choice and enter this url: http://placeholder:8000/Frontend/gameEngine.html
 7. Placeholder should be replaced with your computer's ipv4 address. 
 8. Enjoy the game as outlined above. 
