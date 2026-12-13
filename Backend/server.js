@@ -13,6 +13,9 @@ wss.on('connection', (ws) => {
 
   ws.send(JSON.stringify({type: 'init', id: id}));
 
+  //I haven't done any networking work before, so this was a learning experience.
+  //I used Claude for the first few functions just to see what they looked like, and then 
+  //Began modifying or copying them as needed --Diana
   ws.on('message', (data) => {
     const parsed = JSON.parse(data.toString());
     if (parsed.type === 'start' && id === 0) {
