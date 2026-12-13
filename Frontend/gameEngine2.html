@@ -384,6 +384,13 @@
             }
 
     //Uses dynamic grammars to generate tumbleweeds
+ /*
+  * I used ChatGPT to help debug my tumbleweed generation logic.
+  * With each prompt I entered my current code so ChatGPT could see my progress.
+  * I used the following prompts: 
+  * "Ok. So, I was assigned to generate tumbleweeds using grammars in my group project, I am having trouble understanding this syntax of creation, but I think mathematically my grammars make sense:", "How would I do that?",
+  * "Ok. Now it says facing is undefined:", and "Ok. Now, it is saying average branch length: NaN:".
+  */
     const grammar1 = {
     axiom: "X",
     rules: {
@@ -944,6 +951,16 @@ const tumbleweedGroup3 = new THREE.Group();
                 }
             }
 
+            /*
+             * I used ChatGPT to help debug my tumbleweed movement function.
+             * With each prompt I entered my current code so ChatGPT could see my progress.
+             * I used the following prompts: 
+             * "Ok. How do I get the tumbleweeds to physically appear in the scene though, like they should be added, but they aren't appearing:", "I see 194 children and parents. No errors, yet no tumbleweed:",
+             * "Ok. Also, after I shoot the camera angle still switches, how do I turn that off temporarily:", "Ok. So, now I just want it to form a ball, do I just tell it to generate more branches at negative positions?",
+             * "Ok. I made a few changes to make it volumetric instead of residing on two plains, how do I just get it to barely touch the ground, I have played around with the radius and that helps a little:", "What is wrong with my movement functions currently, they send the tumbleweeds flying all over:",
+             * "They are still rotating about the origin, how do I get them to rotate in place? Do I need to translate them to the origin, rotate, and then put them back to their position:", and "Why does it not move along sin and cosine functions like I wrote:".
+             */
+
             let tumbleweedChange = 0;
             //Each tumbleweed group is moved in the x direction based on its group number.
             function moveTumbleWeed(tumbleweedGroup, delta){
@@ -1064,9 +1081,6 @@ const tumbleweedGroup3 = new THREE.Group();
                    moveTumbleWeed(tumbleweedGroup1, step);
                    moveTumbleWeed(tumbleweedGroup2, step);
                    moveTumbleWeed(tumbleweedGroup3, step);
-                   moveTumbleWeed(tumbleweedGroup4, step);
-                   moveTumbleWeed(tumbleweedGroup5, step);
-                   moveTumbleWeed(tumbleweedGroup6, step);
                 }
 
                 for (const p of players) {
