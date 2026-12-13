@@ -380,11 +380,11 @@
     axiom: "X",
     rules: {
         X: [
-            {weight: 0.4, substitution: "F[+X][-X][=X][_X][&X][$X]"},
-            {weight: 0.15, substitution: "F[+X][=X]"},
-            {weight: 0.15, substitution: "F[-X][_X]"},
-            {weight: 0.15, substitution: "F[+X][-X]"},
-            {weight: 0.15, substitution: "F[$X][&X]"}
+            {weight: 0.8, substitution: "F[+X][-X][=X][_X][&X][$X]"},
+            {weight: 0.5, substitution: "F[+X][=X]"},
+            {weight: 0.5, substitution: "F[-X][_X]"},
+            {weight: 0.5, substitution: "F[+X][-X]"},
+            {weight: 0.5, substitution: "F[$X][&X]"}
         ]
     }
 };
@@ -416,7 +416,7 @@
     return result;
   }
 
-  function createTumbleWeed(x, y, z, grammar, iterations = 5){
+  function createTumbleWeed(x, y, z, grammar, iterations = 7){
     const instructions = generateTumbleWeed(grammar, iterations);
     const vertices = [];
     const direction = new THREE.Vector3(0, 1, 0);
@@ -506,22 +506,26 @@
         new THREE.Float32BufferAttribute(vertices, 3)
     );
     
-// Calculate the bounding box of the entire tumbleweed
-tumbleweedGroup.updateMatrixWorld(true);
+    tumbleweedGroup.updateMatrixWorld(true);
 
 const bounds = new THREE.Box3().setFromObject(tumbleweedGroup);
 const visualCenter = bounds.getCenter(new THREE.Vector3());
 const lowestPoint = bounds.min.y;
 
-// Move branches relative to the visual center
+// Convert the world-space center into local coordinates
+const localCenter = tumbleweedGroup.worldToLocal(visualCenter.clone());
+
+// Center the branches around the rotation pivot
 for (const branch of tumbleweedGroup.children) {
-    branch.position.sub(visualCenter);
+    branch.position.sub(localCenter); //Moves the branches so they rotate around their visual center
 }
 
-// Keep the tumbleweed resting on the ground
-const groundClearance = 0.05;
-tumbleweedGroup.position.y += -lowestPoint + groundClearance + visualCenter.y;
+// Move the group origin to the visual center.
+tumbleweedGroup.position.add(localCenter); //Compensates for the movement, preserving the tumbleweed's original world position
 
+// Place the bottom of the tumbleweed just above the ground
+const groundClearance = 0.05;
+tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire tumbleweed vertically until its lowest point is at y = 0.05
     return tumbleweedGroup;
   }
 
