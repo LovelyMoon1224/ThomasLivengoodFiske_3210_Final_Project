@@ -27,7 +27,6 @@
         <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/RGBELoader.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
         <script type="importmap">
             {
                 "imports": {
@@ -38,64 +37,8 @@
 
         <script type="module">
             const scene = new THREE.Scene();
-            
-            //Initialize starting world parameters
-            const clock = new THREE.Clock();
-            const step = 1 / 60;
-            let ammo = 6;
-            let deathCamTarget = null;
-            let accumulator = 0;
-            let players = [];
-            const obstacleList = [];
-            const physicsObjects = [];
-            const buildingBoxes = [];
-            const thinAxis = new THREE.Vector3(); //This was assisted by Claude. I had a different idea for how to rotate objects after they reached the ground
-            const goalQuat = new THREE.Quaternion();//That I couldn't quite figure out the code for, and it ended up recommending this method.
-            const upVec = new THREE.Vector3(0,1,0);//I understand that it assigns each obstacle mesh its own axis that it ends up rotating around, though the end result isn't
-            const downVec = new THREE.Vector3(0,-1,0);//Perfect. --Diana
-            const layFlatSpeed = 40;
-            const pieceBox = new THREE.Box3();
-            function addBuildingBoxes(building, scale) {
-                building.updateMatrixWorld(true);
-                building.traverse((part) => {
 
-                    if (!part.isMesh) return;
-                     
-                        const box = new THREE.Box3().setFromObject(part);
-                        const center = box.getCenter(new THREE.Vector3());
-                        const size = box.getSize(new THREE.Vector3()).multiplyScalar(scale);
-                        box.setFromCenterAndSize(center, size);
-                        if (!box.isEmpty()) buildingBoxes.push(box);
-                    
-                });
-            }
-            let playerCamera;
-            const listener = new THREE.AudioListener();
-            let myId = null;
-            let aPressed = false;
-            let dPressed = false;
-            let fireRequested = false;
-            let zoom = false;
-            let spinSpeed = 10;
-            const envIntensity = 0.25
-            const gunShotSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/FireSoundEffect.mp3');
-            const headDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Headshot.mp3');
-            const normDeathSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/NormalDeath.mp3');
-            const walkSandSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/WalkingSand.mp3');
-            const reloadSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Reload.mp3');
-            const clockSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/clock.mp3');
-            const breakSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/Break.mp3');
-            const hitSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/hit.mp3');
-            const woodHitGround = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/woodHitGround.mp3');
-            const bulletHitSand = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/bulletHitSand.mp3');
-            const ambientSound = await new THREE.AudioLoader().loadAsync('../ImagesAndSounds/tumbleweed-wild-west001.mp3');
-
-            const ambientAudio = new THREE.Audio(listener);
-            ambientAudio.setBuffer(ambientSound);
-            ambientAudio.setLoop(true);
-            ambientAudio.setVolume(0.05);
-
-            const gltfLoader = new THREE.GLTFLoader();
+            // Initialize renderer
             const renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setClearColor(0x111111, 1.0); // Dark grey background
             renderer.setSize(window.innerWidth, window.innerHeight);
@@ -105,634 +48,139 @@
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+            const testLight = new THREE.AmbientLight(0xffffff, 1.0);
+            //scene.add(testLight);
 
-            //the sun
-            const sunMat = new THREE.MeshBasicMaterial({ color: 0xe8970c });
-            const sunGeo = new THREE.SphereGeometry(120, 32, 32);
-            const sunMesh = new THREE.Mesh(sunGeo, sunMat);
-            sunMesh.position.set(0, 50, 4000);
-            scene.add(sunMesh);
-
-            const sun = new THREE.DirectionalLight(0xe8970c, 1.0);
-            sun.position.set(0, 50, 600);   // the direction it shines FROM, toward the origin movebetween Y=50 Z+600 to -600
-            sun.castShadow = true;
-            sun.shadow.mapSize.set(4096, 4096);
-            sun.shadow.camera.left = -450;
-            sun.shadow.camera.right = 450;
-            sun.shadow.camera.top = 450;
-            sun.shadow.camera.bottom = -450;
-            sun.shadow.camera.near = sun.position.length() - 800;
-            sun.shadow.camera.far = sun.position.length() + 800;
-            sun.shadow.bias = -0.0005;
-            sun.shadow.normalBias = 1; //Prevents the shadow line effect from appearing on surfaces
-            sun.shadow.camera.updateProjectionMatrix();
-            let rising = true;
+            const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+            sun.position.set(100, 200, 100);   // the direction it shines FROM, toward the origin
             scene.add(sun);
 
-            //Minecraft sand environment
             const hdr = await new THREE.RGBELoader().loadAsync('../ImagesAndSounds/env.hdr');
             const pmrem = new THREE.PMREMGenerator(renderer);
             scene.environment = pmrem.fromEquirectangular(hdr).texture;
             hdr.dispose();
             pmrem.dispose();
+
+            const gltfLoader = new THREE.GLTFLoader();
+            const player1Model = await gltfLoader.loadAsync('../ImagesAndSounds/Cowboy1.glb');
+            scene.add(player1Model.scene);
+            player1Model.scene.scale.set(1, 1, 1);
+            player1Model.scene.position.set(0, 5, -250);
+            player1Model.scene.rotation.y = Math.PI;
+            console.log(player1Model.animations);
+            const p1Mixer = new THREE.AnimationMixer(player1Model.scene);
+            const p1Left = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'MoveLeft'));
+            const p1Right = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'MoveRight'));
+            const p1Shoot = p1Mixer.clipAction(THREE.AnimationClip.findByName(player1Model.animations, 'FullBodyFire'));
+            // p1Shoot.setLoop(THREE.LoopOnce);
+
+            const player2Model = await gltfLoader.loadAsync('../ImagesAndSounds/Cowboy2.glb');
+            scene.add(player2Model.scene);
+            player2Model.scene.scale.set(1, 1, 1);
+            player2Model.scene.position.set(0, 5, 250);
+            player2Model.scene.rotation.y = Math.PI;
+            const p2Mixer = new THREE.AnimationMixer(player2Model.scene);
+            const p2Left = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'MoveLeft'));
+            const p2Right = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'MoveRight'));
+            const p2Shoot = p2Mixer.clipAction(THREE.AnimationClip.findByName(player2Model.animations, 'FullBodyFire'));
+            // p2Shoot.setLoop(THREE.LoopOnce);
+
+            const moveActions = new Map();
+            moveActions.set(player1Model.scene, { left: p1Left, right: p1Right, fire : p1Shoot });
+            moveActions.set(player2Model.scene, { left: p2Left, right: p2Right, fire : p2Shoot });
+
             const loader = new THREE.TextureLoader();
-            const woodTexture = await loader.loadAsync('../ImagesAndSounds/BoardModels/woodtexture.jpg');
             const sand = await loader.loadAsync('../ImagesAndSounds/sand.png');
+
             sand.wrapS = sand.wrapT = THREE.RepeatWrapping;
             sand.repeat.set(5000 / 100, 5000 / 100);
             sand.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
             const terrainGeometry = new THREE.Mesh(
                 new THREE.PlaneGeometry(5000, 5000),
-                new THREE.MeshStandardMaterial({ map: sand,  })//envMapIntensity: 0.3
+                new THREE.MeshBasicMaterial({ map: sand })
             );
             terrainGeometry.rotation.x = -Math.PI / 2;
-            terrainGeometry.receiveShadow = true;
             scene.add(terrainGeometry);
-            const ws = new WebSocket('ws://10.1.210.183:8080'); // Needs to be ipv4 for host computer
+
+            const ws = new WebSocket('ws://10.1.222.5:8080'); // Needs to be ipv4 for host computer
+            let myId = null;
+
+            let localPlayer = player1Model.scene;
+            let remotePlayer = player2Model.scene;
+
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+                const acts = moveActions.get(remotePlayer);
+
+                if (msg.type === 'init') {
+                    myId = msg.id;
+                    console.log('I am player', myId);
+                    if (myId === 0) {
+                        horizontalRotation = Math.PI;
+                        baseYaw = Math.PI;
+                    }
+
+                    if (myId === 1) {
+                        localPlayer = player2Model.scene;
+                        remotePlayer = player1Model.scene;
+                    }
+                }
+                if (msg.type === 'msg') {
+                    const data = JSON.parse(msg.data);
+
+                    if (data.type === 'pos') {
+                        remotePlayer.position.x = data.x;
+                        const acts = moveActions.get(remotePlayer);
+                        if (data.a) {
+                            if (!acts.left.isRunning()) acts.left.reset().play();
+                        } else {
+                            if (acts.left.isRunning()) acts.left.stop();
+                        }
+                        if (data.d) {
+                            if (!acts.right.isRunning()) acts.right.reset().play();
+                        } else {
+                            if (acts.right.isRunning()) acts.right.stop();
+                        }
+                    }
+                    if (data.type === 'fire') {
+                        spawnRay(new THREE.Vector3().copy(data.p1),new THREE.Vector3().copy(data.p2));
+                        // acts.fire.reset().play();
+                    }
+                }
+            };
+
             const testCamera = new THREE.PerspectiveCamera(
                 35,
                 window.innerWidth / window.innerHeight,
                 0.1,
                 1000
             );
-            testCamera.position.set(0, 100, 0);
+            testCamera.position.set(250, 10, 250);
             testCamera.lookAt(new THREE.Vector3(0, 0, 0));
             scene.add(testCamera);
-            //skybox
-            const skyboxGeo = new THREE.BoxGeometry(9000,9000,9000);
-            const skyboxloader = new THREE.TextureLoader();
-            const matArray = [
-                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxright.png'), side: THREE.BackSide}),
-                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxleft.png'), side: THREE.BackSide}),
-                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxtop.png'), side: THREE.BackSide}),
-                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxbottom.png'), side: THREE.BackSide}),
-                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxfront.png'), side: THREE.BackSide}),
-                new THREE.MeshBasicMaterial({map: skyboxloader.load('../ImagesAndSounds/skyboxback.png'), side: THREE.BackSide}),
-                ];
-                    
-            const skybox = new THREE.Mesh(skyboxGeo, matArray);
-            scene.add(skybox);
-            
-            //board randomization
-            function shuffle(arr) { //Claude assisted with this randomization function.
-                for (let i = arr.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [arr[i], arr[j]] = [arr[j], arr[i]];
-                }
-                return arr;
-            }
 
-            
-            async function fire() {
-                if (!players[myId] || !players[myId].isAlive) return;
-                if (ammo <= 0 || players[myId].actions['Reload'].isRunning()) return;
-                const fire = players[myId].actions['Fire'];
-                if (fire.isRunning()) return;
-                players[myId].play('Fire');
-                ammo--;
-                
-                while (fire.isRunning() && fire.time < 0.5) {
-                    await new Promise(requestAnimationFrame);   // wait one frame, then check again
-                }
-                if (fire.time < 0.5) return; //Actually draw ray and play sounds at the right moment
-                if (players[myId].gunShot.isPlaying) players[myId].gunShot.stop(); //Sound code
-                players[myId].gunShot.play();
-                const aimDir = new THREE.Vector3(); //Bullet tracer code
-                playerCamera.getWorldDirection(aimDir);
-                const point1 = new THREE.Vector3();
-                players[myId].model.getObjectByName('Gun').getWorldPosition(point1);
-                const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
-                if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: 'fire', p2:point2 }));
-                }
-                const raycaster = new THREE.Raycaster(point1, point2.clone().sub(point1).normalize(), 0, 550);
-                scene.updateMatrixWorld(true);
-                const hits = raycaster.intersectObjects(scene.children, true)
-                    .filter(h => !players[myId].model.getObjectById(h.object.id))
-                    .filter(h => h.object.name !== 'tracer');
-                if (hits.length > 0 && hits[0].object === terrainGeometry) {
-                    if (ws.readyState === WebSocket.OPEN) {
-                        ws.send(JSON.stringify({ type: 'bulletHitSand', point: hits[0].point}));
-                    }
-                }
-                if (hits.length > 0) { //I used Claude to assist with the syntax of the raycasting, since I wasn't familiar with it. The idea for how to check 
-                    const o = obstacleList.find(o => o.pieces.includes(hits[0].object)); //Collissions was done by me, with assistance only for syntax. -Diana
-                    if (o && ws.readyState === WebSocket.OPEN) {
-                        ws.send(JSON.stringify({ type: 'obstacleBreaks', obstacleId: o.id, pieceCount: o.pieces.length }));
-                    }
-                    
-                }
-                for (const p of players) {
-                    if (!p || p.id === myId) continue;
-                    console.log(hits.map(h => h.object.name || h.object.type));
-                    if (hits.length > 0 && ws.readyState === WebSocket.OPEN && p.model.getObjectById(hits[0].object.id)) {
-                        ws.send(JSON.stringify({ type: 'hit', target:p.id, mesh: hits[0].object.name, point: hits[0].point }));
-                    }
-                }
-                players[myId].spawnRay(point2);
-            }
+            const playerCamera = new THREE.PerspectiveCamera(
+                35,
+                window.innerWidth / window.innerHeight,
+                0.1,
+                1000
+            );
+            playerCamera.position.set(localPlayer.position.x - 5, localPlayer.position.y + 20, localPlayer.position.z - 5);
+            scene.add(playerCamera);
 
-            
-            //Player Model Loader
-            class Player {
-                constructor(id, gltf) {
-                    this.isAlive = true;
-                    this.id = id;
-                    this.model = gltf.scene;
-                    this.animations = gltf.animations;
-                    this.mixer = new THREE.AnimationMixer(this.model);
-                    this.actions = {};
-                    for (const clip of this.animations) {
-                        this.actions[clip.name] = this.mixer.clipAction(clip);
-                    }
-                    this.actions['Fire'].setLoop(THREE.LoopOnce, 1);
-                    this.actions['Reload'].setLoop(THREE.LoopOnce, 1);
-                    this.actions['Die'].setLoop(THREE.LoopOnce, 1);
-                    this.actions['Die'].clampWhenFinished = true;
-                    this.actions['Fire'].setDuration(0.5);
-                    this.actions['Reload'].setDuration(3.5);
-                    this.actions['MoveRight'].setDuration(0.33);
-                    this.actions['MoveLeft'].setDuration(0.33);
-                    this.model.position.y = -0.5;
-                    this.model.updateMatrixWorld(true);
-                    this.model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity; } });
-                    //Most of the syntax concerning the handling of GLB files was assisted by Claude. I had the idea but I didn't know how to write the code for it. -Diana
-                    this.baseHealth = 100;
-                    this.health = this.baseHealth;
+            let aPressed = false;
+            let dPressed = false;
 
-                    //Sound effects for the player
-                    this.gunShot = new THREE.PositionalAudio(listener);
-                    this.gunShot.setBuffer(gunShotSound);
-                    this.gunShot.setRefDistance(500);
-                    this.model.getObjectByName('Gun').add(this.gunShot);
-                    //this.gunShot.setLoop(true);
-
-                    this.headDeathSound = new THREE.PositionalAudio(listener);
-                    this.headDeathSound.setBuffer(headDeathSound);
-                    this.headDeathSound.setRefDistance(500);
-                    this.model.getObjectByName('Head').add(this.headDeathSound);
-                    //this.headDeathSound.setLoop(true);
-
-                    this.normDeathSound = new THREE.PositionalAudio(listener);
-                    this.normDeathSound.setBuffer(normDeathSound);
-                    this.normDeathSound.setRefDistance(500);
-                    this.model.getObjectByName('Body').add(this.normDeathSound);
-                    //this.normDeathSound.setLoop(true);
-
-                    this.walkSandSound = new THREE.PositionalAudio(listener);
-                    this.walkSandSound.setBuffer(walkSandSound);
-                    this.walkSandSound.setRefDistance(500);
-                    this.model.getObjectByName('Body').add(this.walkSandSound);
-                    this.walkSandSound.setLoop(true);
-
-                    this.reloadSound = new THREE.PositionalAudio(listener);
-                    this.reloadSound.setBuffer(reloadSound);
-                    this.reloadSound.setRefDistance(500);
-                    this.model.getObjectByName('Gun').add(this.reloadSound);
-
-                    this.hitSound = new THREE.PositionalAudio(listener);
-                    this.hitSound.setBuffer(hitSound);
-                    this.hitSound.setRefDistance(500);
-                    this.model.getObjectByName('Body').add(this.hitSound);
-                    
-                    
-                }
-                //Most of the syntax concerning the handling of GLB files was assisted by Claude. I had the idea but I didn't know how to write the code for it. -Diana
-                play(name) {
-                    if (this.actions[name] && !this.actions[name].isRunning()) {
-                        this.actions[name].reset().play();
-                        if (this.id === myId && ws.readyState === WebSocket.OPEN) {
-                            ws.send(JSON.stringify({type: 'anim', name: name, state: 'play'}));
-                        }
-                        return true;
-                    }
-                    return false;
-                }
-                //Most of the syntax concerning the handling of GLB files was assisted by Claude. I had the idea but I didn't know how to write the code for it. -Diana
-                stop(name) {
-                    if (this.actions[name] && this.actions[name].isRunning()) {
-                        this.actions[name].stop();
-                        if (this.id === myId && ws.readyState === WebSocket.OPEN) {
-                            ws.send(JSON.stringify({type: 'anim', name: name, state: 'stop'}));
-                        }
-                        return true;
-                    }
-                    return false;
-                }
-
-                hit(meshName, point) {
-                    if (meshName === 'Hat') {
-                        //Hat Fly Off Animation (not in model)
-                    } else if (meshName === 'Neck_1' || meshName === 'Head_1') {
-                        if (this.isAlive) this.hitSound.play();
-                        this.health -= this.baseHealth;
-                        if (this.isAlive) this.death('head');
-                    } else if (meshName === 'Body') {
-                        if (this.isAlive) this.hitSound.play();
-                        this.health -= this.baseHealth / 2;
-                        if (this.isAlive) this.death('body');
-                        //Avoiding the gun mesh was helped by Claude. I really couldn't figure out what the issue was.
-                    } else if (meshName === 'Cylinder013' || meshName === 'Cylinder013_1') { //Gun shot
-                        //nothing happens :)
-                    } else if (this.model.getObjectByName(meshName)) {
-                        if (this.isAlive) this.hitSound.play();
-                        this.health -= this.baseHealth / 4;
-                        if (this.isAlive) this.death('limb');
-                    }
-                }
-
-                death(deathType) {
-                    if (this.health <= 0) {
-                        this.isAlive = false;
-                        if (deathType === 'head') {
-                            this.headDeathSound.play();
-                        } else {
-                            this.normDeathSound.play();
-                        }
-                        this.actions['Die'].play();
-                        
-                        if (this.id === myId) { //Only trigger on local player's death
-                            deathCamTarget = this.model.position.clone().add(new THREE.Vector3(0, 180, 0)); //Position above dead player's body
-                            if (ws.readyState === WebSocket.OPEN) {
-                                ws.send(JSON.stringify({type: 'death'}));
-                            }
-                            if (this.walkSandSound.isPlaying) this.walkSandSound.pause();
-                        }
-                    
-                    }
-                    
-                }
-                
-                //Assisted by Claude for the syntax. -Diana
-                spawnRay(point2) {
-                    const point1 = new THREE.Vector3();
-                    this.model.getObjectByName('Gun').getWorldPosition(point1);
-                    const length = point1.distanceTo(point2);
-                    const ray = new THREE.Mesh(
-                        new THREE.BoxGeometry(0.5, 0.5, length),
-                        new THREE.MeshBasicMaterial({ color: 0xff0000 })
-                    );
-                    ray.name = 'tracer';
-                    ray.position.copy(point1).lerp(point2, 0.5);
-                    ray.lookAt(point2);
-                    scene.add(ray);
-
-                    setTimeout(() => {
-                        scene.remove(ray);
-                        ray.geometry.dispose();
-                        ray.material.dispose();
-                    }, 150); // Number of ms the ray lasts; 1s = 1000ms
-                }
-            }
-
-    //Uses dynamic grammars to generate tumbleweeds
- /*
-  * I used ChatGPT to help debug my tumbleweed generation logic.
-  * With each prompt I entered my current code so ChatGPT could see my progress.
-  * I used the following prompts: 
-  * "Ok. So, I was assigned to generate tumbleweeds using grammars in my group project, I am having trouble understanding this syntax of creation, but I think mathematically my grammars make sense:", "How would I do that?",
-  * "Ok. Now it says facing is undefined:", and "Ok. Now, it is saying average branch length: NaN:".
-  */
-    const grammar1 = {
-    axiom: "X",
-    rules: {
-        X: [
-            {weight: 0.8, substitution: "F[+X][-X][=X][_X][&X][$X]"},
-            {weight: 0.5, substitution: "F[+X][=X]"},
-            {weight: 0.5, substitution: "F[-X][_X]"},
-            {weight: 0.5, substitution: "F[+X][-X]"},
-            {weight: 0.5, substitution: "F[$X][&X]"}
-        ]
-    }
-};
-
-  function generateTumbleWeed(grammar, iterations){
-    let result = grammar.axiom;
-    for(let i = 0; i < iterations; i++){
-        let next = "";
-        for(const symbol of result){
-            const choices = grammar.rules[symbol];
-            
-            if(!choices){
-                next +=  symbol;
-                continue;
-            }
-            const total = choices.reduce((sum, rule) => sum + rule.weight, 0);
-            let choice = Math.random() * total;
-
-            for (const rule of choices){
-                choice -= rule.weight;
-                if(choice <= 0){
-                    next += rule.substitution;
-                    break;  
-                }
-            }
-        }
-    result = next;
-    }
-    return result;
-  }
-
-  function createTumbleWeed(x, y, z, grammar, iterations = 7){
-    const instructions = generateTumbleWeed(grammar, iterations);
-    const vertices = [];
-    const direction = new THREE.Vector3(0, 1, 0);
-
-    //Don't want branches to start off straight either
-    direction.applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * Math.PI * 2);
-    direction.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI * 2);
-    direction.applyAxisAngle(new THREE.Vector3(1, 0, 0), Math.random() * Math.PI * 2);
-    
-    const radius = 4.0;
-    const center = new THREE.Vector3(0, radius, 0); //Have a center point and all branches stemming from it
-    const pos = center.clone();
-
-    const stack = [];
-    const angle = THREE.MathUtils.degToRad(55);
-    const axis1 = new THREE.Vector3(0,0,1); //Z-axis
-    const axis2 = new THREE.Vector3(1,0,0); //X-axis
-    const axis3 = new THREE.Vector3(0,1,0); //Y-axis
-    const tumbleweedGroup = new THREE.Group();
-    tumbleweedGroup.position.set(x, y + radius, z);
-    const textureLoader = new THREE.TextureLoader();
-    const tumbleWeedTexture = textureLoader.load('../ImagesAndSounds/tumbleweed.jpg');
-    const branchQueue = [];
-
-    const branchGeometry = new THREE.CylinderGeometry(0.08, 0.12, 1, 5);
-    const tumbleWeedMaterial = new THREE.MeshBasicMaterial({ color: 0x8B4513 });
-    for(const symbol of instructions){
-        const randomAngle = angle * (0.7 + Math.random() * 0.6); //randomize the angle for branch placement
-        if(symbol === "F"){
-            const branchLength = 1.4 + Math.random() * 0.3; //Create inside the loop because individual branches can have different lengths
-
-            const end = pos.clone().addScaledVector(direction, branchLength);
-            const branch = new THREE.Mesh(branchGeometry,tumbleWeedMaterial);
-            branch.scale.y = branchLength;
-
-            //Make tumbleweeds cast shadows
-            branch.castShadow = true;
-
-            branchQueue.push({
-                start: pos.clone(),
-                end: end.clone(),
-                mesh: branch,
-                distance: end.distanceTo(center),
-                length: pos.distanceTo(end)
-            });
-            branch.position.copy(pos).add(end).multiplyScalar(0.5);
-            branch.position.sub(center);
-
-
-            branch.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), end.clone().sub(pos).normalize());
-            tumbleweedGroup.add(branch);
-            pos.copy(end);
-        } else if (symbol === "+"){
-            direction.applyAxisAngle(axis1, randomAngle); //z-axis at positive angle
-        } else if (symbol === "-"){
-            direction.applyAxisAngle(axis1, -randomAngle); //z-axis at negative angle
-        } else if (symbol === "="){
-            direction.applyAxisAngle(axis2, randomAngle); //x-axis at positive angle
-        } else if (symbol === "_"){
-            direction.applyAxisAngle(axis2, -randomAngle); //x-axis at negative angle
-        } else if (symbol === "$"){
-            direction.applyAxisAngle(axis3, randomAngle); //y-axis at positive angle
-        }else if (symbol === "&"){
-            direction.applyAxisAngle(axis3, -randomAngle); //y-axis at negative angle
-        }else if (symbol === "["){
-            stack.push({position: pos.clone(),direction:direction.clone()});
-        } else if (symbol === "]"){
-            const state = stack.pop();
-            if(state){
-                pos.copy(state.position);
-                direction.copy(state.direction);
-
-            }
-        }
-    }
-
-    const tumbleWeedGeometry = new THREE.BufferGeometry();
-    branchQueue.sort((a, b) => {
-        const distanceA = Math.sqrt(a.end.x ** 2 + a.end.z ** 2 + a.end.y ** 2);
-        const distanceB = Math.sqrt(b.end.x ** 2 + b.end.z ** 2 + b.end.y ** 2);
-
-
-        return distanceB - distanceA;
-    });
-    tumbleweedGroup.branchQueue = branchQueue;
-    tumbleWeedGeometry.setAttribute("position",
-        new THREE.Float32BufferAttribute(vertices, 3)
-    );
-    
-    tumbleweedGroup.updateMatrixWorld(true);
-
-const bounds = new THREE.Box3().setFromObject(tumbleweedGroup);
-const visualCenter = bounds.getCenter(new THREE.Vector3());
-const lowestPoint = bounds.min.y;
-
-// Convert the world-space center into local coordinates
-const localCenter = tumbleweedGroup.worldToLocal(visualCenter.clone());
-
-// Center the branches around the rotation pivot
-for (const branch of tumbleweedGroup.children) {
-    branch.position.sub(localCenter); //Moves the branches so they rotate around their visual center
-}
-
-// Move the group origin to the visual center.
-tumbleweedGroup.position.add(localCenter); //Compensates for the movement, preserving the tumbleweed's original world position
-
-// Place the bottom of the tumbleweed just above the ground
-const groundClearance = 0.05;
-tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire tumbleweed vertically until its lowest point is at y = 0.05
-    return tumbleweedGroup;
-  }
-
-const tumbleweedGroup1 = new THREE.Group();
-const tumbleweedGroup2 = new THREE.Group();
-const tumbleweedGroup3 = new THREE.Group();
-
-  const tumbleweedGroups = [
-    tumbleweedGroup1,
-    tumbleweedGroup2,
-    tumbleweedGroup3
-];
-
-    for (const group of tumbleweedGroups) {
-        group.userData.startY = 0;
-    }
-
-  function populateTumbleWeeds(){
-
-        const x1 = (Math.random() - 0.5) * 100;
-        const y1 = (Math.random() - 0.5) * 100;
-        const z1 = (Math.random() - 0.5) * 100;
-        const tumbleweed1 = createTumbleWeed(x1, y1, z1, grammar1);
-
-        const inversex1 = -x1;
-        const inversey1 = -y1;
-        const inversez1 = -z1;
-        const tumbleweed1Part2 = createTumbleWeed(inversex1, inversey1, inversez1, grammar1);
-
-        tumbleweedGroup1.add(tumbleweed1);
-        tumbleweedGroup1.add(tumbleweed1Part2);
-
-        scene.add(tumbleweedGroup1);
-    
-        const x2 = (Math.random() - 0.5) * 200;
-        const y2 = (Math.random() - 0.5) * 200;
-        const z2 = (Math.random() - 0.5) * 200;
-        const tumbleweed2 = createTumbleWeed(x2,y2, z2, grammar1); 
-
-        const inversex2 = -x2;
-        const inversey2 = -y2;
-        const inversez2 = -z2;
-        const tumbleweed2Part2 = createTumbleWeed(inversex2,inversey2, inversez2, grammar1); 
-
-        tumbleweedGroup2.add(tumbleweed2);
-        tumbleweedGroup2.add(tumbleweed2Part2);
-
-        scene.add(tumbleweedGroup2);
-    
-  
-        const x3 = (Math.random() - 0.5) * 300;
-        const y3 = (Math.random() - 0.5) * 300;
-        const z3 = (Math.random() - 0.5) * 300;
-        const tumbleweed3 = createTumbleWeed(x3,y3, z3, grammar1); 
-
-        const inversex3 = -x3;
-        const inversey3 = -y3;
-        const inversez3 = -z3;
-        const tumbleweed3Part2 = createTumbleWeed(inversex3,inversey3, inversez3, grammar1); 
-        
-        tumbleweedGroup3.add(tumbleweed3);
-        tumbleweedGroup3.add(tumbleweed3Part2);
-        scene.add(tumbleweedGroup3);
-  }
-  populateTumbleWeeds();
-  
-            class obstacle {
-                constructor(gltfs, id) {
-                    this.id = id;
-                    this.models = [];
-                    for (const gltf of gltfs) {
-                        this.models.push(gltf.scene.clone());
-                    }
-                    shuffle(this.models);
-                    this.models.forEach((model, i) => {
-                        model.scale.set(10,3,1);
-                        model.position.x = i * 5; //Separates the models apart.
-                    });
-                    this.model = new THREE.Group();
-                    this.pieces = [];
-                    const woodMaterial = new THREE.MeshStandardMaterial({ map: woodTexture });
-                    const center = new THREE.Vector3();
-                    for (const model of this.models) {
-                        model.updateMatrixWorld(true);
-                        model.traverse((child) => {
-                            if (child.isMesh) {
-                                const geo = child.geometry.clone();
-                                geo.applyMatrix4(child.matrixWorld);
-                                geo.computeBoundingBox();
-                                geo.boundingBox.getCenter(center);
-                                geo.translate(-center.x, -center.y, -center.z);
-                                const piece = new THREE.Mesh(geo, woodMaterial);
-                                piece.position.copy(center);
-                                this.model.add(piece);
-                                this.pieces.push(piece);
-                            }
-                        })
-                    }
-                    this.model.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity; } });
-                    this.breakSound = new THREE.PositionalAudio(listener);
-                    this.breakSound.setBuffer(breakSound);
-                    this.breakSound.setRefDistance(500);
-                    this.model.add(this.breakSound);
-                }
-                break(randomForces) {
-                    this.breakSound.play();
-                    //scene.remove(this.model);
-                    for (let i = 0; i < this.pieces.length; i++) {
-                        const piece = this.pieces[i];
-                        const force = new THREE.Vector3(randomForces[i].randomVelocity.x, randomForces[i].randomVelocity.y, randomForces[i].randomVelocity.z);
-                        const spin = new THREE.Vector3(randomForces[i].spinDirection.x, randomForces[i].spinDirection.y, randomForces[i].spinDirection.z);
-                        physicsObjects.push({ mesh: piece, velocity: force,spinDirection: spin, gravity: 1, rotating: true });
-                        
-                    }
-                    const index = obstacleList.indexOf(this);
-                    if (index !== -1) {
-                        obstacleList.splice(index, 1);
-                    }
-                }
-            }
-
-            async function loadBoards(coordinateList = [{x: 0, z: 0}]) {
-                const boardFiles = ['board1.glb', 'board2.glb', 'board3.glb', 'board4.glb'];
-                const boardModels = [];
-                for (const file of boardFiles) {
-                    boardModels.push(await gltfLoader.loadAsync('../ImagesAndSounds/BoardModels/' + file));
-                }
-                for (const [i,coord] of coordinateList.entries()) {
-                    const newObstacle = new obstacle(boardModels, i);
-                    scene.add(newObstacle.model);
-                    newObstacle.model.position.set(coord.x, 0, coord.z);
-                    obstacleList.push(newObstacle);
-                }
-            }
-
-            async function gameStart(numPlayers) {
-                players = new Array(numPlayers).fill(null);
-                let initX = 0;
-                for (let i = 0; i < numPlayers; i++) {
-                    let gltf;
-                    
-                    if (i % 2 == 0) {
-                        gltf = await gltfLoader.loadAsync('../ImagesAndSounds/Cowboy1.glb');
-                        const player = new Player(i, gltf);
-                        players[i] = player;
-                        scene.add(players[i].model);
-                        players[i].model.position.set(initX, -0.5, -250);
-                        players[i].model.rotation.y = Math.PI;
-                        
-                    } else {
-                        gltf = await gltfLoader.loadAsync('../ImagesAndSounds/Cowboy2.glb');
-                        const player = new Player(i, gltf);
-                        players[i] = player;
-                        scene.add(players[i].model);
-                        players[i].model.position.set(initX, -0.5, 250);
-                        initX += 10;
-                    }
-                }
-                playerCamera = new THREE.PerspectiveCamera(35,window.innerWidth / window.innerHeight,0.1,10000);
-                playerCamera.position.set(players[myId].model.position.x - 5, players[myId].model.position.y + 20, players[myId].model.position.z - 5);
-                playerCamera.rotation.order = 'YXZ';
-                if (myId % 2 === 0) {
-                    horizontalRotation = Math.PI;
-                    baseYaw = Math.PI; //Old limited-rotation base yaw
-                }
-                scene.add(playerCamera);
-                playerCamera.add(listener); //Attatches ears to camera to auto track player movement
-                ambientAudio.play(); //Start the wild west theme
-                animate();
-
-                document.addEventListener('keydown', function (event) {
+            document.addEventListener('keydown', function (event) {
                 if (event.key === 'a') {
                     aPressed = true;
                 }
                 if (event.key === 'd') {
                     dPressed = true;
                 }
-                if (event.key === 'r') {
-                    if (ammo < 6 && !players[myId].actions['Reload'].isRunning()) { //only allow reloads when anim is not playing :)
-                        ammo++;
-                        if (ws.readyState === WebSocket.OPEN) {
-                            ws.send(JSON.stringify({type: 'reload'}));
-                        } 
-                        players[myId].play('Reload');
-                        players[myId].reloadSound.play();
-                    }
-                }
             });
 
-            //Don't load controls until game starts
             document.addEventListener('keyup', function (event) {
                 if (event.key === 'a') {
                     aPressed = false;
@@ -742,378 +190,136 @@ const tumbleweedGroup3 = new THREE.Group();
                 }
             });
 
+            let fireRequested = false;
             document.addEventListener('mousedown', function (event) {
                 if (event.button === 0) {
-                    if (!players[myId] || !players[myId].isAlive) return;
                     fireRequested = true;
-                }
-                if (event.button === 2) {
-                    zoom = true;
-                    mouseSensitivity = 0.0005;
-                }
-            });
-
-            document.addEventListener('mouseup', function (event) {
-                if (event.button === 2) {
-                    zoom = false;
-                    mouseSensitivity = 0.005;
                 }
             });
 
             document.body.addEventListener('click', function () {
-                listener.context.resume();
                 if (document.pointerLockElement !== document.body) {
                     document.body.requestPointerLock();
                 }
             });
 
-                
-                //town environment
-                const townLoader = new THREE.GLTFLoader();
-                const saloon = await townLoader.loadAsync('../ImagesAndSounds/saloon.glb');
-                scene.add(saloon.scene);
-                saloon.scene.position.set(230, 0, 0);
-                saloon.scene.rotation.set(0, Math.PI/2, 0);
-                saloon.scene.scale.set(10, 10, 10);
-                saloon.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
-
-                const townhall = await townLoader.loadAsync('../ImagesAndSounds/townhall.glb');
-                scene.add(townhall.scene);
-                townhall.scene.position.set(-295, 0, 0);
-                townhall.scene.rotation.set(0, 0, 0);
-                townhall.scene.scale.set(10, 10, 10);
-                townhall.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
-
-                const houses1 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
-                scene.add(houses1.scene);
-                houses1.scene.position.set(-240, 0, -300);
-                houses1.scene.rotation.set(0, 0, 0);
-                houses1.scene.scale.set(7, 7, 7);
-                houses1.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
-
-                const houses2 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
-                scene.add(houses2.scene);
-                houses2.scene.position.set(-240, 0, 300);
-                houses2.scene.rotation.set(0, 0, 0);
-                houses2.scene.scale.set(7, 7, 7);
-                houses2.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
-                
-                const houses3 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
-                scene.add(houses3.scene);
-                houses3.scene.position.set(310, 0, -400);
-                houses3.scene.rotation.set(0, Math.PI, 0);
-                houses3.scene.scale.set(7, 7, 7);
-                houses3.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; c.material.envMapIntensity = envIntensity;} });
-
-                const houses4 = await townLoader.loadAsync('../ImagesAndSounds/houses.glb');
-                scene.add(houses4.scene);
-                houses4.scene.position.set(310, 0, 400);
-                houses4.scene.rotation.set(0, Math.PI, 0);
-                houses4.scene.scale.set(7, 7, 7);
-                houses4.scene.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-
-                addBuildingBoxes(saloon.scene, 0.8);
-                addBuildingBoxes(townhall.scene, 1);
-                addBuildingBoxes(houses1.scene, 1);
-                addBuildingBoxes(houses2.scene, 1);
-                addBuildingBoxes(houses3.scene, 1);
-                addBuildingBoxes(houses4.scene, 1);
-
-            }
-
-            
-
-            ws.onmessage = (event) => {
-                const msg = JSON.parse(event.data);
-
-                if (msg.type === 'init') {
-                    myId = msg.id;
-                    console.log('I am player', myId);
-                    if (myId === 0) {
-                        //Looked up how to spawn a button in the center of the screen. Might be gemini? -Diana
-                        const startButton = document.createElement('button');
-                        startButton.textContent = 'Start Game';
-                        startButton.style.position = 'fixed';
-                        startButton.style.top = '50%';
-                        startButton.style.left = '50%';
-                        startButton.style.transform = 'translate(-50%, -50%)';
-                        startButton.addEventListener('click', (e) => {  
-                            e.stopPropagation();
-                            ws.send(JSON.stringify({ type: 'start' }));
-                            ws.send(JSON.stringify({ type: 'loadObstacles' }));
-                            startButton.remove();
-                        });
-                        document.body.appendChild(startButton);
-                    }
-                }
-
-            
-                if (msg.type === 'gameStart') {
-                    gameStart(msg.numPlayers);
-                }
-
-                if (msg.type === 'anim' && players[msg.id]) {
-                    if (msg.state === 'play') {
-                        players[msg.id].play(msg.name);
-                    }
-                    else players[msg.id].stop(msg.name);
-                }
-
-                if (msg.type === 'pos' && players[msg.id]) {
-                    players[msg.id].model.position.x = msg.x;
-                }
-
-                if (msg.type === 'fire' && players[msg.id]) {
-                        players[msg.id].spawnRay(new THREE.Vector3().copy(msg.p2));
-                        players[msg.id].gunShot.play();
-                }
-
-                if (msg.type === 'hit' && players[msg.target]) {
-                    players[msg.target].hit(msg.mesh, msg.point);
-                }
-
-                if (msg.type === 'reload' && players[msg.id]) {
-                    players[msg.id].play('Reload');
-                }
-
-                if (msg.type === 'loadObstacles') {
-                    loadBoards(msg.obstaclePositions);
-                }
-
-                if (msg.type === 'obstacleBreaks') {
-                    const o = obstacleList.find(o => o.id === msg.obstacleId);
-                    if (o) o.break(msg.forces);
-                }
-
-                if (msg.type === 'bulletHitSand') {
-                    const bulletSand = new THREE.PositionalAudio(listener);
-                    bulletSand.setBuffer(bulletHitSand);
-                    bulletSand.setRefDistance(50);
-                    bulletSand.position.set(msg.point.x, msg.point.y, msg.point.z);
-                    bulletSand.play();
-                    bulletSand.onEnded = function () {
-                        this.isPlaying = false;
-                        scene.remove(this);
-                    };
-                    scene.add(bulletSand);
-                    bulletSand.play();
-                }
-            };
-
-            
-
-            //Mouse Controls
             let mouseSensitivity = 0.005;
-             let horizontalRotation = 0; // Rotation left and right
+            // let horizontalRotation = 0; // Rotation left and right
+            let horizontalRotation = Math.PI;
             let VerticalRotation = 0; // Rotation up and down
             const maxPitch = Math.PI / 2 - 0.01;
-            let yawRangeDegrees = 30; //Gameplay set to 30. Testing set to 360
+            let yawRangeDegrees = 90;
             let yawLimit = (yawRangeDegrees / 2) * Math.PI / 180;
             let baseYaw = 0;
+            playerCamera.rotation.order = 'YXZ';
             document.addEventListener('mousemove', function (event) { // Rotates the camera based on mouse movement while pointer lock is active
                 if (document.pointerLockElement === document.body) {
-                    horizontalRotation = Math.max(baseYaw - yawLimit, Math.min(baseYaw + yawLimit, horizontalRotation - event.movementX * mouseSensitivity));
-                    //horizontalRotation -= event.movementX * mouseSensitivity;
-
+                    horizontalRotation = Math.max(
+                        baseYaw - yawLimit,
+                        Math.min(baseYaw + yawLimit, horizontalRotation - event.movementX * mouseSensitivity)
+                    );
                     VerticalRotation -= event.movementY * mouseSensitivity;
                     VerticalRotation = Math.max(-maxPitch, Math.min(maxPitch, VerticalRotation));
                 }
-                });
+            });
 
-            //Player Movement
-            const moveSpeed = 50;
-            const streetMinX = -170; 
-            const streetMaxX = 200;  
-
+            const MOVE_SPEED = 50;
             function playerMovement(a, d) {
-                if (!players[myId].isAlive) return;
+                const acts = moveActions.get(localPlayer);
                 const rightX = Math.sign(Math.cos(horizontalRotation));
                 if (a) {
-                    players[myId].model.position.x -= moveSpeed * step * rightX; 
-                    players[myId].play('MoveRight');
-                    players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, streetMinX, streetMaxX);
+                    localPlayer.position.x -= MOVE_SPEED * STEP * rightX;
+                    if (!acts.left.isRunning()) acts.left.reset().play();
                 } else {
-                    players[myId].stop('MoveRight'); 
+                    if (acts.left.isRunning()) acts.left.stop();
                 }
                 if (d) {
-                    players[myId].model.position.x += moveSpeed * step * rightX;
-                    players[myId].play('MoveLeft');
-                    players[myId].model.position.x = THREE.MathUtils.clamp(players[myId].model.position.x, streetMinX, streetMaxX);
+                    localPlayer.position.x += MOVE_SPEED * STEP * rightX;
+                    if (!acts.right.isRunning()) acts.right.reset().play();
                 } else {
-                    players[myId].stop('MoveLeft');
+                    if (acts.right.isRunning()) acts.right.stop();
                 }
+                localPlayer.position.x = Math.max(-250, Math.min(250, localPlayer.position.x));
+            }
 
-                if (a || d) {
-                    if (!players[myId].walkSandSound.isPlaying) players[myId].walkSandSound.play();
-                } else if (players[myId].walkSandSound.isPlaying) {
-                    players[myId].walkSandSound.pause();
-                }  
+            function spawnRay(point1, point2) {
+                const length = point1.distanceTo(point2);
+                const ray = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.5,0.5,length),
+                    new THREE.MeshBasicMaterial({ color: 0xff0000})
+                );
+                ray.position.copy(point1).lerp(point2, 0.5);
+                ray.lookAt(point2);
+                scene.add(ray);
+                
+                setTimeout(() => {
+                    scene.remove(ray);
+                    ray.geometry.dispose();
+                    ray.material.dispose();
+                }, 2000); // Number of ms the ray lasts; 1s = 1000ms
+            }
 
+            function fire() {
+                const point1 = new THREE.Vector3(localPlayer.position.x, 5, localPlayer.position.z);
+                const aimDir = new THREE.Vector3();
+                playerCamera.getWorldDirection(aimDir);
+                const point2 = playerCamera.position.clone().addScaledVector(aimDir, 550);
+                spawnRay(point1, point2);
                 if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: 'pos', x: players[myId].model.position.x, a: aPressed, d: dPressed }));
+                    ws.send(JSON.stringify({ type: 'fire', p1:point1, p2:point2 }));
                 }
             }
 
-            /*
-             * I used ChatGPT to help debug my tumbleweed movement function.
-             * With each prompt I entered my current code so ChatGPT could see my progress.
-             * I used the following prompts: 
-             * "Ok. How do I get the tumbleweeds to physically appear in the scene though, like they should be added, but they aren't appearing:", "I see 194 children and parents. No errors, yet no tumbleweed:",
-             * "Ok. Also, after I shoot the camera angle still switches, how do I turn that off temporarily:", "Ok. So, now I just want it to form a ball, do I just tell it to generate more branches at negative positions?",
-             * "Ok. I made a few changes to make it volumetric instead of residing on two plains, how do I just get it to barely touch the ground, I have played around with the radius and that helps a little:", "What is wrong with my movement functions currently, they send the tumbleweeds flying all over:",
-             * "They are still rotating about the origin, how do I get them to rotate in place? Do I need to translate them to the origin, rotate, and then put them back to their position:", and "Why does it not move along sin and cosine functions like I wrote:".
-             */
-
-            let tumbleweedChange = 0;
-            //Each tumbleweed group is moved in the x direction based on its group number.
-            function moveTumbleWeed(tumbleweedGroup, delta){
-                let speed = 6;
-
-            if (tumbleweedGroup === tumbleweedGroup2) {
-                speed = 2;
-            } else if (tumbleweedGroup === tumbleweedGroup3) {
-                speed = 10;
-            }
-
-            // Move horizontally across the map
-            tumbleweedGroup.position.x += speed * delta;
-
-            // Move vertically up and down
-            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 5 * Math.sin(tumbleweedChange * 1));
-            if (tumbleweedGroup === tumbleweedGroup2) {
-                // Move vertically up and down
-            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 3 * Math.cos(tumbleweedChange * 1));
-            } else if (tumbleweedGroup === tumbleweedGroup3) {
-                // Move vertically up and down
-            tumbleweedGroup.position.y = Math.abs(tumbleweedGroup.userData.startY + 7 * Math.sin(tumbleweedChange * 0.75));
-            }
-
-            // Rotate individual tumbleweeds
-            for (const tumbleweed of tumbleweedGroup.children) {
-                tumbleweed.rotation.z += delta;
-            }
-
-            if (tumbleweedGroup.position.x > 150) {
-                tumbleweedGroup.position.x = -200;
-            }else if(tumbleweedGroup.position.x < -200){
-                    tumbleweedGroup.position.x = 150;
-            }
-        }
+ 
+  
+  const STEP = 1 / 60; // 60 movement updates per second
+  let accumulator = 0;
+  let clock = new THREE.Clock();
+  let facing = 1;
 
             function animate() {
-                requestAnimationFrame(animate); //Keep as first line
-                woodTexture.anisotropy = renderer.capabilities.getMaxAnisotropy(); //setting this each frame because tabbing out was breaking it for some reason?
+                requestAnimationFrame(animate);
                 const delta = Math.min(clock.getDelta(), 0.1);
                 accumulator += delta;
-            
-                while (accumulator >= step) {
-                    accumulator -= step;
+                
+
+                while (accumulator >= STEP) {
                     playerMovement(aPressed, dPressed);
-                    if (fireRequested) {
-                        fire();
-                        fireRequested = false;
+                    if (ws.readyState === WebSocket.OPEN && myId !== null && myId < 3) {
+                        ws.send(JSON.stringify({ type: 'pos', x: localPlayer.position.x, a: aPressed, d: dPressed }));
                     }
-                    //Boards physics logic
-                    for (const obj of physicsObjects) {
-                        const previousPosition = obj.mesh.position.clone();
-                        const previousQuaternion = obj.mesh.quaternion.clone();
-                        const movement = obj.velocity.clone().multiplyScalar(step);
-                        const substeps = Math.max(1, Math.ceil(movement.length() / 2));
-                        obj.velocity.multiplyScalar(0.99);
-                        for (let i = 0; i < substeps; i++) {
-                            obj.mesh.position.addScaledVector(movement, 1 / substeps);
-                            if (obj.rotating === true) {
-                                obj.mesh.rotation.x += obj.spinDirection.x * step * spinSpeed / substeps;
-                                obj.mesh.rotation.y += obj.spinDirection.y * step * spinSpeed / substeps;
-                                obj.mesh.rotation.z += obj.spinDirection.z * step * spinSpeed / substeps;
-                            } else {
-                                //This else statement was assisted by Claude.
-                                thinAxis.set(0,0,1).applyQuaternion(obj.mesh.quaternion);
-                                goalQuat.setFromUnitVectors(thinAxis, thinAxis.y >= 0 ? upVec : downVec);
-                                goalQuat.multiply(obj.mesh.quaternion);
-                                obj.mesh.quaternion.rotateTowards(goalQuat, step * layFlatSpeed / substeps);
-                            }
-
-                            pieceBox.setFromObject(obj.mesh);
-                            if (buildingBoxes.some((box) => pieceBox.intersectsBox(box))) {
-                                obj.mesh.position.copy(previousPosition);
-                                obj.mesh.quaternion.copy(previousQuaternion);
-                                obj.velocity.x *= -1;
-                                obj.velocity.z *= -1;
-                                break;
-                            }
-                        }
-
-                        //I was having issues with the rotation of the boards being reallly wonky. When debugging with Claude it recommended this approach.
-                        pieceBox.setFromObject(obj.mesh);
-                        if (pieceBox.min.y > 0) {
-                            obj.mesh.position.y = Math.max(obj.mesh.position.y - obj.gravity, obj.mesh.position.y - pieceBox.min.y);
-                            obj.gravity *=1.005;
-                        } else if (obj.rotating === true) {
-                            obj.rotating = false;
-                            const landSound = new THREE.PositionalAudio(listener);
-                            landSound.setBuffer(woodHitGround);
-                            landSound.setRefDistance(50);
-                            obj.mesh.add(landSound);
-                            landSound.play();
-                        }
-                        
-                    }
-
-                    //Sun Movement
-                    if (sun.position.z > -600) {
-                        //Light Movement
-                        sun.position.y += (rising ? 43.8866 : -43.8866) * step; //Move from 50 to 4000 then back down
-                        if (sun.position.y >= 4000) {
-                            const clockAudio = new THREE.Audio(listener);
-                            clockAudio.setBuffer(clockSound);
-                            clockAudio.setVolume(3);
-                            clockAudio.play();
-                            rising = false;
-                        }
-                        sun.position.z -= 6.666 * step; //moves from 600 to -600 over 3 minutes
-                        
-                        //Mesh Movement
-                        sunMesh.position.y += (rising ? 43.8866 : -43.8866) * step; //Move from 50 to 4000 then back down
-                        sunMesh.position.z -= 44.444 * step; //moves from 4000 to -4000 over 3 minutes
-                        
-
-                    }
-                    tumbleweedChange += step;
-                    //Moves each of the six tumbleweeds
-                   moveTumbleWeed(tumbleweedGroup1, step);
-                   moveTumbleWeed(tumbleweedGroup2, step);
-                   moveTumbleWeed(tumbleweedGroup3, step);
+                    accumulator -= STEP;
                 }
 
-                for (const p of players) {
-                    if (p) p.mixer.update(delta);  
-                }
-                
-                if (!players[myId].isAlive) { //if player is dead
-                    const t = 1 - Math.exp(-2 * delta);
-                    playerCamera.position.lerp(deathCamTarget, t);
-                    playerCamera.lookAt(players[myId].model.position);
-                } else { //Normal Camera functions when alive
-                    playerCamera.position.set(
-                        players[myId].model.position.x-8 * (myId % 2 === 0 ? 1 : -1), 
-                        players[myId].model.position.y + 17.5, 
-                        players[myId].model.position.z - 30 * (myId % 2 === 0 ? 1 : -1)
-                    );
-                    playerCamera.rotation.y = horizontalRotation;
-                    playerCamera.rotation.x = VerticalRotation;
-                }
-                
+                p1Mixer.update(delta);
+                p2Mixer.update(delta);
 
-                if (zoom) {
-                    playerCamera.zoom = 2;
-                } else {
-                    playerCamera.zoom = 1;
+                if (fireRequested) {
+                    fire();
+                    fireRequested = false;
                 }
-                playerCamera.updateProjectionMatrix();
 
-                renderer.render(scene, playerCamera); //Keep as last line
+                // facing = localPlayer.position.z < 0 ? 1 : -1;
+                // playerCamera.position.set(
+                //     localPlayer.position.x - 5,
+                //     localPlayer.position.y + 20,
+                //     localPlayer.position.z - (facing * 20) - 5
+                // );
+
+                // const dirX = -Math.sin(horizontalRotation) * Math.cos(VerticalRotation);
+                // const dirY = Math.sin(VerticalRotation);
+                // const dirZ = -Math.cos(horizontalRotation) * Math.cos(VerticalRotation);
+
+                playerCamera.lookAt(
+                    playerCamera.position.x + dirX * 100,
+                    playerCamera.position.y + dirY * 100,
+                    playerCamera.position.z + dirZ * 100
+                );
+
+                renderer.render(scene, playerCamera);
             }
+
+            animate();
         </script>
     </body>
 </html>
