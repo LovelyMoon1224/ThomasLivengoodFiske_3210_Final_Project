@@ -517,6 +517,18 @@ for (const branch of tumbleweedGroup.children) {
 // Move the group origin to the visual center.
 tumbleweedGroup.position.add(localCenter); //Compensates for the movement, preserving the tumbleweed's original world position
 
+const temp = [];
+for (const b of tumbleweedGroup.children) {
+    b.updateMatrix();
+    temp.push(branchGeometry.clone().applyMatrix4(b.matrix));
+}
+tumbleweedGroup.clear();
+const merged = THREE.BufferGeometryUtils.mergeBufferGeometries(temp);
+temp.length = 0
+const mergedMesh = new THREE.Mesh(merged, tumbleWeedMaterial);
+mergedMesh.castShadow = true;
+tumbleweedGroup.add(mergedMesh);
+
 // Place the bottom of the tumbleweed just above the ground
 const groundClearance = 0.05;
 tumbleweedGroup.position.y += groundClearance - lowestPoint; //Moves the entire tumbleweed vertically until its lowest point is at y = 0.05
@@ -656,6 +668,10 @@ const tumbleweedGroup3 = new THREE.Group();
             }
 
             async function gameStart(numPlayers) {
+                const loadingScreen = document.createElement('div');
+                loadingScreen.style.cssText = `position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0); color: white; display: flex; justify-content: center; align-items: center; font-size: 24px; z-index: 9999;`;
+                loadingScreen.innerText = 'Loading...';
+                document.body.appendChild(loadingScreen);
                 players = new Array(numPlayers).fill(null);
                 let initX = 0;
                 for (let i = 0; i < numPlayers; i++) {
@@ -796,6 +812,7 @@ const tumbleweedGroup3 = new THREE.Group();
                 addBuildingBoxes(houses3.scene, 1);
                 addBuildingBoxes(houses4.scene, 1);
 
+                loadingScreen.remove();
             }
 
             
@@ -973,6 +990,8 @@ const tumbleweedGroup3 = new THREE.Group();
             if (tumbleweedGroup.position.x > 320) {
                 tumbleweedGroup.position.x = -200;
             }
+
+
         }
 
             function animate() {
