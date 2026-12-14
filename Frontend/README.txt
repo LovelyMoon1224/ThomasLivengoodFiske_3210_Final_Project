@@ -29,3 +29,8 @@ If you want to run the file in a browser:
 6. Navigate to your browser of choice and enter this url: http://placeholder:8000/Frontend/gameEngine.html
 7. Placeholder should be replaced with your computer's ipv4 address. 
 8. Enjoy the game as outlined above. 
+
+Additional Way to run in browser
+1. Navigate to project directory in a terminal.
+2. Run npx.cmd http-server -p 8000 -c-1
+3. http://localhost:8000/Frontend/gameEngine.html navigate to this url in a browser of your choice
